@@ -1,0 +1,16 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / editors
+.DS_Store
+
+# Computer vision: large or private files (shared through the team Drive)
+computer_vision/models/**/*.onnx
+computer_vision/models/**/*.pt
+computer_vision/data/
+computer_vision/runtime/
+computer_vision/configs/local.yaml
