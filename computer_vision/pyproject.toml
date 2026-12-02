@@ -19,7 +19,7 @@ dependencies = [
 train = ["torch>=2.2", "torchvision>=0.17", "scikit-learn>=1.4", "matplotlib>=3.8", "onnx>=1.16"]
 # Lightweight runtime for live inference (also runs on Raspberry Pi)
 infer = ["onnxruntime>=1.17"]
-dev = ["pytest>=8.0", "ruff>=0.4", "pyright>=1.1", "build>=1.0", "ipykernel>=6.29"]
+dev = ["pytest>=8.0", "ruff>=0.4", "pyright>=1.1", "build>=1.0"]
 
 [project.scripts]
 smartbin = "smartbin_vision.cli:main"

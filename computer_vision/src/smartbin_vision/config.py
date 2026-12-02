@@ -16,6 +16,7 @@ on Windows and on macOS:
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -47,6 +48,15 @@ class CameraConfig:
     height: int = 720
     fps: int = 30
     warmup_frames: int = 10
+    reconnect_tries: int = 5
+    reconnect_delay_s: float = 1.0
+    # None = leave the camera's own automatic setting alone.
+    auto_exposure: bool | None = None
+    exposure: float | None = None
+    auto_white_balance: bool | None = None
+    white_balance: float | None = None
+    autofocus: bool | None = None
+    focus: float | None = None
 
 
 @dataclass(frozen=True)
@@ -82,6 +92,7 @@ class ModelConfig:
     crop_to_item: bool = True
     class_thresholds: dict[str, float] = field(default_factory=dict)
     item_margin: float = 0.15
+    tta: bool = False
 
 
 @dataclass(frozen=True)
@@ -111,6 +122,25 @@ def _read_yaml(path: Path) -> dict[str, Any]:
         return {}
     with path.open(encoding="utf-8") as f:
         return yaml.safe_load(f) or {}
+
+
+def save_local_roi(roi: tuple[float, float, float, float], path: Path | None = None) -> Path:
+    """Write `roi` into configs/local.yaml, keeping every other line and comment.
+
+    An existing top-level `roi:` line is replaced; otherwise one is appended.
+    """
+    if len(roi) != 4 or not all(0.0 <= v <= 1.0 for v in roi):
+        raise ValueError(f"roi must be 4 fractions between 0 and 1, got {roi}")
+    path = path or CONFIG_DIR / "local.yaml"
+    line = "roi: [" + ", ".join(f"{v:.3f}" for v in roi) + "]"
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    if re.search(r"(?m)^roi:.*$", text):
+        text = re.sub(r"(?m)^roi:.*$", line, text, count=1)
+    else:
+        text = (text.rstrip("\n") + "\n\n" if text.strip() else "") + line + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
 def load_config(path: Path | None = None) -> Config:

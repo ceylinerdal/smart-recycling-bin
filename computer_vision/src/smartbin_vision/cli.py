@@ -9,6 +9,9 @@
     smartbin evaluate          accuracy, per-class report, confusion matrix
     smartbin export            export to ONNX (+ check against torch)
     smartbin classify PATH     label still photos (files or folders), no camera / trigger
+    smartbin promote FOLDER    make a trained + exported model live, keep the old one
+    smartbin purge             delete all runtime images now (KVKK, after a test)
+    smartbin livetest          live test in the bin with true labels -> report
     smartbin run               live sorting: camera -> result JSON
 
 `python -m smartbin_vision <command>` works too.
@@ -23,6 +26,7 @@ import platform as pyplatform
 import sys
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 from . import __version__
 from .config import PROJECT_ROOT, load_config
@@ -88,21 +92,74 @@ def cmd_doctor(args) -> int:
 
 
 def cmd_cameras(args) -> int:
-    from .camera import list_cameras
+    from .camera import describe_cameras
 
-    found = list_cameras()
-    print("working camera indices:", found or "none")
-    return 0 if found else 1
+    found = describe_cameras()
+    if not found:
+        print("no working camera found")
+        return 1
+    configured = load_config(args.config).camera.index
+    print("working cameras (default size):")
+    for i, w, h in found:
+        mark = "   <- camera.index in your config" if i == configured else ""
+        print(f"  {i}: {w}x{h}{mark}")
+    print("Plug the USB webcam in / out and run this again to see which index it is;")
+    print("put that index in configs/local.yaml (camera: index: N).")
+    return 0
+
+
+def _paste_inset(view, img, size: int = 180) -> None:
+    """Draw `img` (what the model is given) as a small picture in the top-right corner."""
+    import cv2
+
+    h, w = view.shape[:2]
+    if img.size == 0 or w < size + 20 or h < size + 40:
+        return
+    small = cv2.resize(img, (size, size), interpolation=cv2.INTER_AREA)
+    x0, y0 = w - size - 10, 30
+    view[y0 : y0 + size, x0 : x0 + size] = small
+    cv2.rectangle(view, (x0 - 1, y0 - 1), (x0 + size, y0 + size), (0, 220, 255), 2)
+    cv2.putText(view, "model sees", (x0, y0 - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 220, 255), 2)
 
 
 def cmd_preview(args) -> int:
     import cv2
 
     from .camera import OpenCVCamera
-    from .privacy import FaceGuard
+    from .classifier import live_label, try_load_onnx
+    from .config import save_local_roi
+    from .privacy import FaceGuard, crop_roi, roi_from_points
+    from .trigger import ItemTrigger
 
     cfg = _cfg(args)
     guard = FaceGuard.from_config(cfg)
+    # b = learn the empty floor; then the label is for the item only (yellow box), the same
+    # crop live sorting and capture use. A new ROI forgets the floor.
+    trigger = ItemTrigger(cfg.trigger)
+    clf = try_load_onnx(PROJECT_ROOT / cfg.model.path, cfg.model.providers, cfg.model.tta)
+    if clf is None:
+        print("no model found - preview works, but without the live label")
+    window = "smartbin preview"
+    # Drag with the mouse to draw a new ROI; s = save it to configs/local.yaml, r = reset.
+    drag: dict[str, Any] = {"start": None, "now": None, "size": (1, 1)}
+    roi = saved_roi = cfg.roi
+
+    def on_mouse(event, mx, my, _flags, _param):
+        nonlocal roi, trigger
+        if event == cv2.EVENT_LBUTTONDOWN:
+            drag["start"] = drag["now"] = (mx, my)
+        elif event == cv2.EVENT_MOUSEMOVE and drag["start"] is not None:
+            drag["now"] = (mx, my)
+        elif event == cv2.EVENT_LBUTTONUP and drag["start"] is not None:
+            new = roi_from_points(drag["start"], (mx, my), *drag["size"])
+            drag["start"] = drag["now"] = None
+            if new is not None:
+                roi = new
+                guard.roi = new  # the face check follows the new ROI at once
+                trigger = ItemTrigger(cfg.trigger)
+
+    cv2.namedWindow(window)
+    cv2.setMouseCallback(window, on_mouse)
     with OpenCVCamera(cfg.camera) as cam:
         while True:
             frame = cam.read()
@@ -110,12 +167,15 @@ def cmd_preview(args) -> int:
                 break
             view = frame.copy()
             h, w = view.shape[:2]
-            x, y, rw, rh = cfg.roi
+            drag["size"] = (w, h)
+            x, y, rw, rh = roi
             face = guard.contains_face(frame)
             color = (0, 0, 255) if face else (0, 255, 0)
             cv2.rectangle(
                 view, (int(x * w), int(y * h)), (int((x + rw) * w), int((y + rh) * h)), color, 2
             )
+            if drag["start"] is not None:
+                cv2.rectangle(view, drag["start"], drag["now"], (0, 220, 255), 2)
             # Detected faces: red if they block the ROI, orange if outside it (allowed).
             for fx, fy, fw, fh in guard.last_faces:
                 cv2.rectangle(
@@ -128,29 +188,89 @@ def cmd_preview(args) -> int:
             if face:
                 status = "FACE in ROI - frame dropped"
             elif guard.last_faces:
-                status = "face outside ROI - ok  (q = quit)"
+                status = "face outside ROI - ok"
             else:
-                status = "ROI ok  (q = quit)"
+                status = "ROI ok"
+            cv2.putText(view, status, (10, 30), cv2.FONT_HERSHEY_SIMPLEX, 0.7, color, 2)
+            roi_text = "roi: [" + ", ".join(f"{v:.3f}" for v in roi) + "]"
+            roi_text += "" if roi == saved_roi else "  NOT SAVED (s = save)"
+            cv2.putText(view, roi_text, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 220, 255), 2)
+            chamber = None if face else crop_roi(frame, roi)
+            if clf is not None and chamber is not None:
+                rx, ry = int(x * w), int(y * h)
+                box = trigger.item_box(chamber, cfg.model.item_margin) if trigger.ready else None
+                if trigger.ready and box is None:
+                    line, sure = "model: floor empty - put an item in", True
+                elif box is not None:  # locked on the item: label only what is in the yellow box
+                    bx0, by0, bx1, by1 = box
+                    cv2.rectangle(
+                        view, (rx + bx0, ry + by0), (rx + bx1, ry + by1), (0, 220, 255), 2
+                    )
+                    seen = chamber[by0:by1, bx0:bx1]
+                    _paste_inset(view, seen)
+                    text, sure = live_label(
+                        clf.predict(seen),
+                        cfg.model.confidence_threshold,
+                        cfg.model.class_thresholds,
+                    )
+                    line = "item: " + text
+                else:  # floor not learned yet: label the whole ROI
+                    text, sure = live_label(
+                        clf.predict(chamber),
+                        cfg.model.confidence_threshold,
+                        cfg.model.class_thresholds,
+                    )
+                    line = "whole ROI (b = lock on item): " + text
+                cv2.putText(
+                    view,
+                    line,
+                    (10, 120),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.6,
+                    (0, 255, 0) if sure else (0, 220, 255),
+                    2,
+                )
             cv2.putText(
                 view,
-                status,
-                (10, 30),
+                "drag = new ROI  s = save  r = reset  b = learn empty floor  q = quit",
+                (10, 90),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                color,
+                0.6,
+                (255, 255, 255),
                 2,
             )
-            cv2.imshow("smartbin preview", view)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
+            cv2.imshow(window, view)
+            key = cv2.waitKey(1) & 0xFF
+            if key == ord("q"):
                 break
+            if key == ord("s") and roi != saved_roi:
+                path = save_local_roi(roi)
+                saved_roi = roi
+                print(f"saved roi {list(roi)} to {path}")
+            if key == ord("r"):
+                roi = saved_roi
+                guard.roi = roi
+                trigger = ItemTrigger(cfg.trigger)
+            if key == ord("b") and chamber is not None:
+                trigger.set_background(chamber)
+                print("empty floor learned - the label now follows the item")
     cv2.destroyAllWindows()
+    if roi != saved_roi:
+        print(
+            f"ROI not saved. To keep it, put this line in configs/local.yaml:\n  roi: {list(roi)}"
+        )
     return 0
 
 
 def cmd_capture(args) -> int:
     from .capture import run_capture
+    from .classifier import try_load_onnx
 
-    counts = run_capture(_cfg(args), Path(args.out))
+    cfg = _cfg(args)
+    clf = try_load_onnx(PROJECT_ROOT / cfg.model.path, cfg.model.providers, cfg.model.tta)
+    if clf is None:
+        print("no model found - capture works, but without the live label")
+    counts = run_capture(cfg, Path(args.out), clf)
     print("final counts:", counts)
     return 0
 
@@ -221,15 +341,56 @@ def classify_paths(paths: list[Path], classifier, classes: tuple[str, ...]) -> l
         truth = next(
             (part.lower() for part in reversed(f.parts[:-1]) if part.lower() in classes), None
         )
-        rows.append({"file": f, "label": label, "probs": probs, "truth": truth})
+        rows.append(
+            {
+                "file": f,
+                "label": label,
+                "probs": probs,
+                "truth": truth,
+                "item": _item_name(f, classes),
+            }
+        )
     return rows
+
+
+def _item_name(f: Path, classes: tuple[str, ...]) -> str | None:
+    """Which physical item a photo shows: the number in a capture file name
+    (paper_i007_... -> i007), else the folder between the class folder and the file
+    (phone/metal/blue_can/IMG_1.jpg -> blue_can), else None."""
+    from .capture import item_of
+
+    number = item_of(f.name)
+    if number is not None:
+        return f"i{number:03d}"
+    parent = f.parent.name
+    if parent.lower() not in classes and f.parent.parent.name.lower() in classes:
+        return parent
+    return None
+
+
+def item_mistakes(rows: list[dict]) -> list[dict]:
+    """Items with at least one wrong photo, worst first: true class, item, photos,
+    wrong photos and the label they were given most often."""
+    groups: dict[tuple[str, str], list[dict]] = {}
+    for r in rows:
+        if r["truth"] is not None and r.get("item") is not None:
+            groups.setdefault((r["truth"], r["item"]), []).append(r)
+    out = []
+    for (truth, item), rs in groups.items():
+        wrong = [r["label"] for r in rs if r["label"] != truth]
+        if wrong:
+            given = max(set(wrong), key=wrong.count)
+            out.append(
+                {"truth": truth, "item": item, "photos": len(rs), "wrong": len(wrong), "as": given}
+            )
+    return sorted(out, key=lambda m: (-m["wrong"] / m["photos"], m["truth"], m["item"]))
 
 
 def cmd_classify(args) -> int:
     from .classifier import OnnxClassifier
 
     cfg = load_config(args.config)
-    clf = OnnxClassifier(PROJECT_ROOT / cfg.model.path, cfg.model.providers)
+    clf = OnnxClassifier(PROJECT_ROOT / cfg.model.path, cfg.model.providers, cfg.model.tta)
     rows = classify_paths([Path(p) for p in args.paths], clf, clf.classes)
     if not rows:
         print("no images found")
@@ -250,6 +411,44 @@ def cmd_classify(args) -> int:
             if sub_rows:
                 ok = sum(r["label"] == c for r in sub_rows)
                 print(f"  {c:8s} {ok}/{len(sub_rows)}")
+        items = {(r["truth"], r["item"]) for r in known if r["item"] is not None}
+        bad = item_mistakes(known)
+        if items:
+            print(f"\nitems: {len(items) - len(bad)}/{len(items)} always right")
+        for m in bad:
+            print(
+                f"  {m['truth']:8s} {m['item']:16s} {m['wrong']}/{m['photos']} wrong"
+                f"  (mostly -> {m['as']})"
+            )
+    return 0
+
+
+def cmd_purge(args) -> int:
+    from .storage import RuntimeStore
+
+    cfg = load_config(args.config)
+    store = RuntimeStore(cfg.runtime_dir)
+    n = store.purge_all_images(results=args.results)
+    extra = (
+        " and results.jsonl" if args.results else " (results.jsonl kept: labels only, no images)"
+    )
+    print(f"deleted {n} runtime image file(s) in {store.images_dir}{extra}")
+    return 0
+
+
+def cmd_promote(args) -> int:
+    from .promote import model_version, promote
+
+    models_dir = PROJECT_ROOT / "models"
+    old = model_version(models_dir)
+    try:
+        backup = promote(Path(args.folder), models_dir, args.backup)
+    except (FileNotFoundError, FileExistsError, ValueError) as e:
+        print(f"not promoted: {e}")
+        return 1
+    if backup is not None:
+        print(f"previous live model ({old}) moved to {backup}")
+    print(f"live model is now {model_version(models_dir)} (from {args.folder})")
     return 0
 
 
@@ -265,8 +464,9 @@ def cmd_export(args) -> int:
 _STATE_COLORS = {"empty": (160, 160, 160), "moving": (0, 220, 255), "wait_clear": (0, 200, 0)}
 
 
-def _run_with_window(pipe, max_items: int | None) -> int:
-    """Same loop as VisionPipeline.run, plus a window showing what the trigger sees."""
+def _run_with_window(pipe, max_items: int | None, ask=None) -> int:
+    """Same loop as VisionPipeline.run, plus a window showing what the trigger sees.
+    `ask(view, result) -> bool` is called after each result (livetest); False stops."""
     import time
 
     import cv2
@@ -326,12 +526,86 @@ def _run_with_window(pipe, max_items: int | None) -> int:
                 view, "q = quit", (10, h - 15), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1
             )
             cv2.imshow("smartbin run", view)
+            if ask is not None and isinstance(out, ClassificationResult) and not ask(view, out):
+                break
         if (cv2.waitKey(1) & 0xFF) == ord("q"):
             break
         if max_items is not None and done >= max_items:
             break
     cv2.destroyAllWindows()
     return done
+
+
+def _ask_truth(view, result, keys: dict[int, str]) -> str | None:
+    """Show the result and wait for the true class key. Returns the class, "" to skip the
+    item, or None to stop the test."""
+    import cv2
+
+    names = "  ".join(f"{chr(k)}={c}" for k, c in keys.items())
+    prompt = view.copy()
+    h = prompt.shape[0]
+    cv2.rectangle(prompt, (0, h - 70), (prompt.shape[1], h), (0, 0, 0), -1)
+    cv2.putText(
+        prompt,
+        f"TRUE class of item #{result.item_id}?  {names}  x=skip  q=stop",
+        (10, h - 30),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        0.7,
+        (0, 220, 255),
+        2,
+    )
+    cv2.imshow("smartbin run", prompt)
+    while True:
+        key = cv2.waitKey(0) & 0xFF
+        if key in keys:
+            return keys[key]
+        if key == ord("x"):
+            return ""
+        if key == ord("q"):
+            return None
+
+
+def cmd_livetest(args) -> int:
+    import time
+
+    from .capture import DEFAULT_KEYS
+    from .livetest import append_row, format_report, make_row, read_rows, report
+    from .output import StdoutSink
+    from .pipeline import build_pipeline
+
+    cfg = _cfg(args)
+    keys = {ord(DEFAULT_KEYS.get(c, c[0])): c for c in cfg.classes}
+    out = (
+        Path(args.out)
+        if args.out
+        else (cfg.runtime_dir / "livetest" / time.strftime("livetest_%Y%m%d_%H%M%S.csv"))
+    )
+    answered = 0
+
+    def ask(view, result) -> bool:
+        nonlocal answered
+        truth = _ask_truth(view, result, keys)
+        if truth is None:
+            return False
+        if truth:
+            append_row(out, make_row(result, truth))
+            answered += 1
+        return answered < args.items
+
+    pipe = build_pipeline(sink=StdoutSink(), cfg=cfg)
+    print(f"live test: {args.items} items. Drop one item, hands away, answer its true class.")
+    try:
+        _run_with_window(pipe, None, ask=ask)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        pipe.source.release()
+    if not out.exists():
+        print("no items answered")
+        return 1
+    print(format_report(report(read_rows(out))))
+    print(f"\nrows: {out}\nruntime images of this test: smartbin purge")
+    return 0
 
 
 def cmd_run(args) -> int:
@@ -423,6 +697,25 @@ def build_parser() -> argparse.ArgumentParser:
         help="test images for the real-image parity check ('' to skip)",
     )
     s.set_defaults(func=cmd_export)
+
+    s = sub.add_parser(
+        "livetest", help="live test: drop items, answer the true class, get a report"
+    )
+    s.add_argument("--camera", type=int)
+    s.add_argument("--items", type=int, default=20)
+    s.add_argument("--out", help="CSV file (default runtime/livetest/livetest_<time>.csv)")
+    s.set_defaults(func=cmd_livetest)
+
+    s = sub.add_parser("purge", help="delete all runtime images now (dataset not touched)")
+    s.add_argument("--results", action="store_true", help="also delete runtime/results.jsonl")
+    s.set_defaults(func=cmd_purge)
+
+    s = sub.add_parser("promote", help="make a trained model live, keep the old one")
+    s.add_argument(
+        "folder", help="folder with classifier.onnx + classifier.json, e.g. models/exp_own25"
+    )
+    s.add_argument("--backup", help="folder name for the old live model (default: its version)")
+    s.set_defaults(func=cmd_promote)
 
     s = sub.add_parser("run")
     s.add_argument("--camera", type=int)

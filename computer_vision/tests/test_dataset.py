@@ -107,3 +107,52 @@ def test_item_sub_folders_are_kept_together(tmp_path):
     assert len(rows) == 120 and len(splits_per_item) == 30
     assert all(len(s) == 1 for s in splits_per_item.values())
     assert {r["split"] for r in rows} == {"train", "val", "test"}
+
+
+def test_capture_saves_the_same_item_crop_as_the_live_pipeline(trigger_cfg, helpers, tmp_path):
+    """Training photos must look like what the model sees live: the item crop."""
+    from smartbin_vision.capture import photo_to_save
+    from smartbin_vision.config import Config, ModelConfig
+    from smartbin_vision.output import CallbackSink
+    from smartbin_vision.pipeline import VisionPipeline
+    from smartbin_vision.privacy import FaceGuard
+    from smartbin_vision.trigger import ItemTrigger
+
+    empty, item = helpers.empty(), helpers.item()
+    trigger = ItemTrigger(trigger_cfg)
+    trigger.set_background(empty)
+    saved, reason = photo_to_save(item, trigger, crop_to_item=True, margin=0.15)
+    assert saved is not None and reason == ""
+    assert saved.shape[0] < item.shape[0] and saved.shape[1] < item.shape[1]
+
+    cfg = Config(trigger=trigger_cfg, model=ModelConfig(crop_to_item=True, item_margin=0.15))
+    pipe = VisionPipeline(
+        cfg,
+        helpers.ListSource([]),
+        helpers.FixedClassifier([(1, 0, 0)]),
+        sink=CallbackSink(lambda r: None),
+        face_guard=FaceGuard(enabled=False),
+    )
+    pipe.trigger.set_background(empty)
+    assert np.array_equal(saved, pipe._focus(item))
+
+
+def test_capture_refuses_a_photo_without_floor_or_item(trigger_cfg, helpers):
+    from smartbin_vision.capture import photo_to_save
+    from smartbin_vision.trigger import ItemTrigger
+
+    trigger = ItemTrigger(trigger_cfg)
+    image, reason = photo_to_save(helpers.item(), trigger, crop_to_item=True, margin=0.15)
+    assert image is None and "press b" in reason
+    trigger.set_background(helpers.empty())
+    image, reason = photo_to_save(helpers.empty(), trigger, crop_to_item=True, margin=0.15)
+    assert image is None and "no item" in reason
+
+
+def test_capture_without_crop_to_item_saves_the_whole_chamber(trigger_cfg, helpers):
+    from smartbin_vision.capture import photo_to_save
+    from smartbin_vision.trigger import ItemTrigger
+
+    chamber = helpers.item()
+    image, _ = photo_to_save(chamber, ItemTrigger(trigger_cfg), crop_to_item=False, margin=0.15)
+    assert image is chamber

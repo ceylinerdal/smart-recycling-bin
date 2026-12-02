@@ -23,6 +23,7 @@ so it works from any working directory.
 
 from __future__ import annotations
 
+import os
 import sys
 import threading
 from pathlib import Path
@@ -34,6 +35,10 @@ VISION_DIR = Path(__file__).resolve().parent
 _SRC = VISION_DIR / "src"
 if _SRC.is_dir() and str(_SRC) not in sys.path:
     sys.path.insert(0, str(_SRC))  # use the package without `pip install -e`
+# smartbin_vision finds models/, configs/ and runtime/ from SMARTBIN_HOME (else from the
+# working directory). Point it at this folder so build_pipeline (contract option A) also
+# works when the backend runs from the team repo root. An explicit setting wins.
+os.environ.setdefault("SMARTBIN_HOME", str(VISION_DIR))
 
 from smartbin_vision.classifier import OnnxClassifier, metadata_path  # noqa: E402
 from smartbin_vision.config import load_config  # noqa: E402
@@ -54,6 +59,7 @@ class VisionClassifier:
         path = Path(model_path) if model_path is not None else Path(cfg.model.path)
         self.model_path = path if path.is_absolute() else VISION_DIR / path
         self.providers = providers if providers is not None else cfg.model.providers
+        self.tta = cfg.model.tta
         self._model: OnnxClassifier | None = None
         self._lock = threading.Lock()
 
@@ -68,7 +74,7 @@ class VisionClassifier:
                             f"{self.model_path.parent}, or train and export one: "
                             "'smartbin train' then 'smartbin export'."
                         )
-                self._model = OnnxClassifier(self.model_path, self.providers)
+                self._model = OnnxClassifier(self.model_path, self.providers, self.tta)
             return self._model
 
     @property

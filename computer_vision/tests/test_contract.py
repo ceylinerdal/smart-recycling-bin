@@ -54,6 +54,17 @@ def test_metal_sensor_overrides_vision():
     assert fake_backend.decide(paper, sensor="none").startswith("paper")
 
 
+def test_sorting_table_plastic_on_vision_metal_needs_sensor_rest_paper():
+    def msg(label):
+        return json.loads(_result(label=label, confidence=0.9).to_json())
+
+    assert fake_backend.decide(msg("plastic")).startswith("plastic")
+    assert fake_backend.decide(msg("metal")).startswith("paper")  # no sensor -> default bin
+    assert fake_backend.decide(msg("metal"), sensor="metal").startswith("metal")
+    assert fake_backend.decide(msg("uncertain")).startswith("paper")
+    assert fake_backend.decide(msg("plastic"), sensor="metal").startswith("metal")
+
+
 def test_tcp_sink_delivers_one_json_line_per_result():
     server = socket.create_server(("127.0.0.1", 0))
     port = server.getsockname()[1]

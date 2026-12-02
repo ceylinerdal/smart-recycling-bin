@@ -60,13 +60,17 @@ def validate(msg: dict, classes: tuple[str, ...] = CLASSES) -> list[str]:
 
 
 def decide(msg: dict, sensor: str = "none") -> str:
-    """Suggested backend rule: the metal sensor wins; otherwise trust a confident label;
-    'uncertain' with no sensor signal goes to the default bin."""
+    """Sorting rule of the project (docs/backend_contract.md section 3): the metal gate needs
+    the metal sensor, the plastic gate opens on vision alone, everything else -> paper."""
     if sensor == "metal":
         return "metal (sensor)"
-    if msg["label"] != UNCERTAIN:
-        return f"{msg['label']} (vision)"
-    return "default bin (uncertain, no sensor signal)"
+    if msg["label"] == "plastic":
+        return "plastic (vision)"
+    if msg["label"] == "metal":
+        return "paper (default - vision says metal but the sensor does not; log it)"
+    if msg["label"] == UNCERTAIN:
+        return "paper (default - vision uncertain)"
+    return f"paper ({msg['label']})"
 
 
 def serve(host: str, port: int, sensor: str) -> None:
