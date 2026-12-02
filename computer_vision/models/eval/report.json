@@ -1,0 +1,56 @@
+{
+  "paper": {
+    "precision": 0.9828178694158075,
+    "recall": 0.9727891156462585,
+    "f1-score": 0.9777777777777777,
+    "support": 294.0
+  },
+  "plastic": {
+    "precision": 0.9433962264150944,
+    "recall": 0.9433962264150944,
+    "f1-score": 0.9433962264150944,
+    "support": 212.0
+  },
+  "metal": {
+    "precision": 0.9347826086956522,
+    "recall": 0.9502762430939227,
+    "f1-score": 0.9424657534246575,
+    "support": 181.0
+  },
+  "accuracy": 0.9577874818049491,
+  "macro avg": {
+    "precision": 0.9536655681755181,
+    "recall": 0.9554871950517585,
+    "f1-score": 0.9545465858725098,
+    "support": 687.0
+  },
+  "weighted avg": {
+    "precision": 0.9579972427687926,
+    "recall": 0.9577874818049491,
+    "f1-score": 0.9578645822948029,
+    "support": 687.0
+  },
+  "split": "test",
+  "n_images": 687,
+  "source_filter": null,
+  "by_source": {
+    "RealWaste": {
+      "n_images": 401,
+      "accuracy": 0.9476309226932669,
+      "recall": {
+        "paper": 0.972027972027972,
+        "plastic": 0.9424460431654677,
+        "metal": 0.9243697478991597
+      }
+    },
+    "dataset-resized": {
+      "n_images": 286,
+      "accuracy": 0.972027972027972,
+      "recall": {
+        "paper": 0.9735099337748344,
+        "plastic": 0.9452054794520548,
+        "metal": 1.0
+      }
+    }
+  }
+}

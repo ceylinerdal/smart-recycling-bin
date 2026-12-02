@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartbin-vision"
+version = "0.3.0"
+description = "Vision & classification subsystem of the Smart Recycling Bin (P02)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "opencv-python>=4.9,<5",  # 4.x: FaceDetectorYN (YuNet) + Haar fallback for the KVKK guard
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+# Training on the laptop (M-series Mac uses MPS automatically)
+train = ["torch>=2.2", "torchvision>=0.17", "scikit-learn>=1.4", "matplotlib>=3.8", "onnx>=1.16"]
+# Lightweight runtime for live inference (also runs on Raspberry Pi)
+infer = ["onnxruntime>=1.17"]
+dev = ["pytest>=8.0", "ruff>=0.4", "pyright>=1.1", "build>=1.0", "ipykernel>=6.29"]
+
+[project.scripts]
+smartbin = "smartbin_vision.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+smartbin_vision = ["default.yaml", "assets/*.onnx", "assets/*.md"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.pyright]
+include = ["src", "tests", "classifier.py", "__init__.py"]
+pythonVersion = "3.11"
+# CI installs only [dev,infer] (no torch): a missing training library is a warning there,
+# locally with all extras installed it resolves normally.
+reportMissingImports = "warning"

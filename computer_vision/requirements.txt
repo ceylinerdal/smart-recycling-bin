@@ -1,0 +1,7 @@
+# Run-time dependencies of the vision module (classify() and the live pipeline).
+# Exact versions that the current model was tested with (Python 3.11 / 3.12).
+# Version ranges for new installs are in pyproject.toml.
+numpy==2.5.5
+opencv-python==4.14.0.94
+PyYAML==6.0.4
+onnxruntime==1.32.0

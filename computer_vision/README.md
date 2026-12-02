@@ -1,0 +1,211 @@
+# smartbin-vision
+
+**English** | [Türkçe](README.tr.md)
+
+Vision & classification subsystem of the **Smart Recycling Bin (P02)**.
+It answers one question: *what is the item in the input chamber — paper, plastic or metal?*
+Works the same on **Windows** and **macOS** (and Linux / Raspberry Pi).
+In the team repository this folder is `computer_vision/`.
+
+```
+camera ─► privacy guard ─► ROI crop ─► trigger ─► classifier ─► confidence check ─► result
+ (USB)    (drop faces)    (chamber)   (item still)  (ONNX)      (retake ≤2)        (JSON → backend)
+```
+
+What this module does **not** do: serial port, servos, the final sorting decision, logging
+for the dashboard, the dashboard itself. Those belong to the backend, electronics and UI.
+
+> Project context, decisions and rules for AI-assisted work: see `CLAUDE.md`.
+
+## 1. Quick start for the team: `classify()`
+
+### Install
+Python 3.11 or 3.12. Run-time libraries only (no PyTorch needed):
+```bash
+pip install -r computer_vision/requirements.txt
+```
+
+### Model files
+Put both files from the team Drive into `computer_vision/models/`:
+```
+computer_vision/models/classifier.onnx   the trained model (git-ignored, ~16 MB)
+computer_vision/models/classifier.json   class order, input size, model version
+```
+If they are missing, `classify()` raises `FileNotFoundError` saying where to put them.
+
+### Example
+Run from the **team repository root** (so that `computer_vision` can be imported):
+```python
+import cv2
+from computer_vision.classifier import classify
+
+chamber = cv2.imread("chamber.jpg")      # OpenCV BGR image of the bin chamber
+result = classify(chamber)               # a file path works too: classify("chamber.jpg")
+print(result["label"], result["confidence"])
+```
+Start backend scripts from the root as a module (`python -m backend.main`) or put the root
+on `PYTHONPATH`. The model is loaded once, on the first call; later calls take ~5 ms on a
+laptop CPU.
+
+### Input and output
+| | Format |
+|---|---|
+| Input | OpenCV **BGR** `numpy` array, shape `(H, W, 3)`, `uint8` — or the path of an image file. RGB images (e.g. PIL) must be converted first: `cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)`. |
+| What to pass | The inside of the bin chamber (the ROI crop), **never a frame with people in it** (see §7). |
+| Output | `{"label": "paper" \| "plastic" \| "metal", "confidence": float, "scores": {label: float}}` |
+
+```python
+{"label": "plastic", "confidence": 0.91,
+ "scores": {"paper": 0.06, "plastic": 0.91, "metal": 0.03}}
+```
+`label` is always the class with the highest score and the scores sum to 1.
+`classify()` returns the **raw** result: no threshold, no `"uncertain"`. The backend decides
+(e.g. metal sensor overrides vision, low confidence → default bin).
+
+For your own settings use the class:
+`VisionClassifier(model_path=..., providers=...)`, then `.classify(image)`.
+
+## 2. Live pipeline (camera owned by vision)
+
+Instead of calling `classify()` on single images, vision can run the whole flow: it watches
+the camera, waits until an item lies still, drops frames with faces, classifies the item
+and sends one result per item. This is the contract in `docs/backend_contract.md`.
+
+Same Python process:
+```python
+from smartbin_vision import build_pipeline, CallbackSink
+
+def on_result(r):            # r is a ClassificationResult
+    print(r.label, r.confidence)
+
+build_pipeline(sink=CallbackSink(on_result)).run()
+```
+Separate program: `smartbin run --tcp --port 5055` sends one JSON line per item:
+```json
+{"item_id": 7, "label": "plastic", "confidence": 0.91,
+ "probs": {"paper": 0.06, "plastic": 0.91, "metal": 0.03},
+ "retakes": 0, "latency_ms": 180, "model_version": "mobilenet_v3_large-20261203-1410",
+ "timestamp": "2026-12-03T11:10:42.120+00:00"}
+```
+Here `label` is `"uncertain"` when confidence stays below the threshold after retakes; the
+backend then relies on the metal sensor / default rule. `scripts/fake_backend.py` receives
+and checks these messages without the real backend.
+
+## 3. Install for development
+
+### macOS
+```bash
+bash scripts/setup_mac.sh          # core + tests + inference
+bash scripts/setup_mac.sh train    # + training libraries
+source .venv/bin/activate
+```
+
+### Windows (PowerShell)
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1          # core
+powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1 -Train   # + training
+.\.venv\Scripts\Activate.ps1
+```
+Both scripts check what is already there, create `.venv` only if it is missing,
+install only the requested extras, then run the tests and `smartbin doctor`.
+
+### Dependency files
+| File / extra | Contains | Who needs it |
+|---|---|---|
+| `requirements.txt` | numpy, opencv-python 4.x, PyYAML, onnxruntime (exact tested versions) | anyone running the bin |
+| `requirements-train.txt` | + torch, torchvision, scikit-learn, matplotlib, onnx, pytest, ruff, pyright | the person training the model |
+| `pyproject.toml` extras `infer`, `train`, `dev` | the same, as version ranges (`pip install -e ".[dev,infer,train]"`) | development, `smartbin` command |
+
+## 4. Commands (identical on both OSes)
+
+Run them **inside this folder** (`cd computer_vision` in the team repository): paths such as
+`models/` and `configs/` are found from the current folder.
+
+| Command | What it does |
+|---|---|
+| `smartbin doctor` | checks Python, libraries, torch device (CUDA / MPS / CPU), face guard, model |
+| `smartbin cameras` | lists working camera indices (USB webcam is usually 1) |
+| `smartbin preview` | live view with the ROI box and privacy status |
+| `smartbin capture` | collect dataset photos: `p` paper, `l` plastic, `m` metal, `o` other, `n` next item |
+| `smartbin prepare <folders>` | train/val/test manifest, duplicates removed, split by item |
+| `smartbin train` | transfer learning (MobileNetV3-Large by default) |
+| `smartbin evaluate` | accuracy, per-class report, confusion matrix, list of mistakes |
+| `smartbin export` | ONNX model + metadata, checked against PyTorch |
+| `smartbin classify <photos>` | label still photos, no camera needed |
+| `smartbin run` | live sorting; `--show` window, `--folder imgs/` to replay photos, `--tcp` to send to backend |
+
+`python -m smartbin_vision <command>` works too.
+
+## 5. Data collection, training, evaluation
+```bash
+smartbin cameras
+smartbin preview --camera 1
+smartbin capture --camera 1
+smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/raw/own
+smartbin train --epochs 25
+smartbin evaluate --source own
+smartbin export
+smartbin run --camera 1 --show
+```
+- `preview`: adjust the ROI in `configs/local.yaml` so it covers only the chamber floor.
+- `capture`: photos inside the bin, LED on, `n` before every new item; saved to
+  `data/raw/own/<class>/`. Aim for 60+ photos per class.
+- `evaluate`: results in `models/eval/` (`report.json`, `confusion_matrix.png`, `mistakes.csv`).
+- Datasets: TrashNet (MIT) and RealWaste (CC BY-NC-SA 4.0) in `data/external/`, our own photos
+  in `data/raw/own/`. All of `data/` is git-ignored and shared through the team Drive.
+
+## 6. Configuration
+Defaults ship inside the package (`src/smartbin_vision/default.yaml`).
+Copy `configs/local.example.yaml` to `configs/local.yaml` and change only what differs on
+your computer (camera index, ROI). `local.yaml` is git-ignored. `classify()` reads the model
+path and ONNX providers from the same files.
+
+## 7. Privacy (KVKK, Law 6698)
+The module must not process personal data:
+- The camera looks only into the bin chamber. Everything outside the ROI is cut away first.
+- Face guard (YuNet): a frame in which a face reaches the ROI is dropped — never classified,
+  never stored. `capture` saves only the ROI crop and refuses frames with a face.
+- No audio, no video recording, no cloud API. Results contain no image.
+- Runtime images are deleted after `retention_days` (default 30).
+- `classify()` has no face guard of its own: pass it chamber images only.
+
+Details and licences: `docs/privacy.md`.
+
+## 8. Layout
+```
+computer_vision/         (this repository)
+├── classifier.py        classify() entry point for the team repository
+├── __init__.py          makes the folder importable as `computer_vision`
+├── requirements.txt     run-time dependencies (pinned)
+├── requirements-train.txt
+├── src/smartbin_vision/
+│   ├── default.yaml     package defaults
+│   ├── config.py        layered settings
+│   ├── platform.py      Windows / macOS differences (camera backend, torch device)
+│   ├── io_utils.py      image I/O safe for non-ASCII paths (Windows)
+│   ├── camera.py        OpenCVCamera, FolderCamera, list_cameras
+│   ├── privacy.py       ROI crop, face guard (KVKK)
+│   ├── trigger.py       item present → stable → fire once
+│   ├── preprocess.py    shared by training and inference
+│   ├── classifier.py    ONNX Runtime classifier
+│   ├── pipeline.py      full flow + retake logic
+│   ├── storage.py       results.jsonl, images, retention
+│   ├── output.py        Callback / TCP / stdout sinks
+│   ├── capture.py       dataset collection tool
+│   ├── cli.py           `smartbin` command
+│   └── training/        prepare, data, models, train, evaluate, export
+├── configs/             local.example.yaml
+├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py
+├── tests/               pytest (hardware-free)
+├── docs/                backend_contract.md, privacy.md
+├── data/  models/  runtime/   (git-ignored contents)
+└── .github/workflows/ci.yml   tests on Windows + macOS, Python 3.11 / 3.12
+```
+
+## 9. Rules
+- Thresholds and paths live in YAML, never hard-coded.
+- No image and no personal data leave the subsystem — see `docs/privacy.md`.
+- Every module has a test; the full pipeline runs without hardware (`FolderCamera`).
+- Train on photos taken **inside the bin with the same ROI and lighting** used at run time.
+- Quality gate: `ruff format`, `ruff check src tests classifier.py __init__.py`,
+  `pyright src tests classifier.py __init__.py`, `pytest -q`.

@@ -1,0 +1,115 @@
+{
+    // Run & Debug panel (Cmd+Shift+D / Ctrl+Shift+D): pick one and press F5.
+    // Breakpoints work in every module.
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "smartbin doctor",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["doctor"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "smartbin cameras",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["cameras"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "preview (camera from configs/local.yaml)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["preview"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "capture -> data/raw/macbook (practice photos)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["capture", "--out", "data/raw/macbook"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "run on image folder (no camera)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["run", "--folder", "${input:imageFolder}"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "train (default settings)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["train"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal",
+            "justMyCode": true
+        },
+        {
+            "name": "prepare (TrashNet)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["prepare", "data/external/trashnet/dataset-resized"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "evaluate (test split)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["evaluate"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "export (ONNX)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["export"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "run (live camera)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "smartbin_vision",
+            "args": ["run"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Debug current test file",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "pytest",
+            "args": ["${file}", "-q"],
+            "cwd": "${workspaceFolder}",
+            "console": "integratedTerminal"
+        }
+    ],
+    "inputs": [
+        {
+            "id": "imageFolder",
+            "type": "promptString",
+            "description": "Folder with frames to replay",
+            "default": "data/raw/macbook"
+        }
+    ]
+}

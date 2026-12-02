@@ -1,0 +1,44 @@
+{
+    // VS Code finds .venv in the project folder automatically (Mac and Windows).
+    "python.terminal.activateEnvironment": true,
+    "python.analysis.extraPaths": ["src"],
+    "python.analysis.typeCheckingMode": "basic",
+
+    // Tests: Testing panel (flask icon) runs pytest
+    "python.testing.pytestEnabled": true,
+    "python.testing.unittestEnabled": false,
+    "python.testing.pytestArgs": ["tests"],
+
+    // Formatting / linting with Ruff (same rules as CI)
+    "[python]": {
+        "editor.defaultFormatter": "charliermarsh.ruff",
+        "editor.formatOnSave": true,
+        "editor.codeActionsOnSave": {
+            "source.organizeImports": "explicit"
+        }
+    },
+    "editor.rulers": [100],
+    "files.eol": "\n",
+    "files.trimTrailingWhitespace": true,
+
+    // Do not index photos, models and runtime output (keeps VS Code fast)
+    "files.watcherExclude": {
+        "**/data/**": true,
+        "**/runtime/**": true,
+        "**/models/**": true,
+        "**/.venv/**": true
+    },
+    "search.exclude": {
+        "**/data": true,
+        "**/runtime": true,
+        "**/.venv": true,
+        "**/dist": true
+    },
+    "files.exclude": {
+        "**/__pycache__": true,
+        "**/*.egg-info": true,
+        "**/.pytest_cache": true,
+        "**/.ruff_cache": true
+    },
+    "python-envs.defaultEnvManager": "ms-python.python:venv"
+}
