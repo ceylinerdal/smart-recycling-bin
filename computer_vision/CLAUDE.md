@@ -63,7 +63,11 @@ back to the metal sensor / default rule. Transport: `CallbackSink` (same process
   YuNet face model (MIT, bundled in `src/smartbin_vision/assets/`),
   PyTorch/torchvision (BSD), ONNX Runtime (MIT), TrashNet (MIT, cite github.com/garythung/trashnet),
   RealWaste (zip README: CC BY-NC-SA 4.0 — non-commercial, share-alike; UCI page says CC BY 4.0;
-  we follow the stricter; cite doi:10.24432/C5SS4G; in `data/external/realwaste/`).
+  we follow the stricter; cite doi:10.24432/C5SS4G; in `data/external/realwaste/`),
+  Drinking Waste (CC0 1.0, Kaggle arkadiyhacks/drinking-waste-classification, Dataset Ninja copy;
+  cans → metal, PET/HDPE → plastic, glass skipped; in `data/external/drinking_waste/`),
+  TACO (Zenodo v1.0 CC BY 4.0, cite arXiv:2003.06975; ODbL-tagged OpenLitterMap photos are NOT
+  used; caps / lids / cans only; in `data/external/taco/`).
   **Do not use Ultralytics YOLO (AGPL).**
 - No hard-coded thresholds/paths — use YAML. Every module gets a pytest test; the pipeline
   must run without hardware (`FolderCamera`).
@@ -154,7 +158,8 @@ sent as a confident wrong label, latency < 1 s.
 - 7–13 Dec developer is away (little computer time): collect real waste items, talk to
   Abla about camera mount/LED, read papers, send test metrics list to Eren & Zeynep.
 
-Pending decisions: 4th class `other` (glass/food) — week 5; webcam model to buy; GitHub repo.
+Pending decisions: 4th class `other` (glass/food) — week 5; which webcam model (decided: a USB
+webcam on top, looking down — requirements in `docs/webcam.md`).
 
 ## Progress log
 One line per finished task: `YYYY-MM-DD — what was done (key result)`.
@@ -278,3 +283,56 @@ One line per finished task: `YYYY-MM-DD — what was done (key result)`.
   `classify(image)` wrapper around `OnnxClassifier`, `requirements*.txt` (pinned), README in
   EN + TR. Before/after check on 24 test images from a simulated team-repo root: 24/24
   identical label, confidence and scores. 74 tests pass. Team repo on GitHub still empty.
+- 2026-12-02 — Tools for the mock-bin day: `preview` draws the ROI with the mouse and saves it to
+  `configs/local.yaml` (`s`); `classify` lists the wrong items (capture item number / item
+  folder); **`capture` now saves the same item crop the live pipeline classifies**
+  (`ItemTrigger.item_box`, `model.item_margin`): start with the box empty, `b` learns the floor,
+  no item = no photo (before, training photos were the whole ROI while live saw the item crop).
+- 2026-12-02 — Wed/Thu tools: `smartbin promote` (new model live, old one to
+  `models/<version>/`), `smartbin purge` (all runtime images now), `smartbin livetest` (true
+  class after each live result → CSV + report with the week's pass criteria), preview item
+  lock (`b`). Backend contract v2: option C `classify()` + sorting table from the project
+  design (metal needs the sensor, plastic on vision alone, rest → paper); fake backend follows
+  it. `classifier.py` sets `SMARTBIN_HOME` so option A works from the team repo root. 99 tests.
+- 2026-12-02 — **Drinking Waste model live** (`mobilenet_v3_large-20261202-2002`, models/exp_dw25,
+  TrashNet + RealWaste + Drinking Waste crops, `hands` aug, early stop at epoch 21, val 97.8 %).
+  Same test split vs previous live model (raw top-1): Drinking Waste 85.3 → **99.7 %** (cans
+  75.1 → 99.4 %; old model called cans mostly "plastic"), RealWaste 94.8 = 94.8, TrashNet
+  97.2 → 97.9, all 92.0 → **97.4 %**; ONNX parity 300/300, 5.0 ms. Regression found: 25/200
+  synthetic empty plain floors → confident "plastic" (old 0/200) → `class_thresholds` now
+  `{paper: 0.80, plastic: 0.85}`: floors 0/200; with live thresholds test right 84.4 → 90.9 %,
+  uncertain 13.0 → 8.2 %, wrong "plastic" (wrong gate) 20 → 2. Previous model in
+  `models/hands25/`. Caveat: Drinking Waste test crops come from the same photo sessions as
+  its training crops (optimistic); real cans in the mock bin still to be checked live.
+- 2026-12-02 — **TACO model live** (`mobilenet_v3_large-20261202-2038`, models/exp_taco25; + TACO
+  CC BY 4.0 caps/lids/cans, ODbL photos skipped; early stop at epoch 20, val 97.2 %). Same test
+  split vs the Drinking Waste model (raw top-1): TACO 67.9 → **83.9 %** (plastic caps/lids 52 →
+  86 %), RealWaste 94.8 → 95.0, TrashNet 97.9 → 97.2, Drinking Waste 99.7 = 99.7, all 96.0 →
+  96.7 %. With live thresholds (paper 0.80, plastic 0.85): right 88.7 → 89.4 %, TACO caps right
+  5 → 11 of 21, wrong "plastic" 2 → 0; empty plain floors 1/200 confident "metal" (safe: metal
+  needs the sensor). ONNX parity 300/300, 5.2 ms. Previous model in `models/dw25/`. Live check
+  (red cap, plastics, can) still to do.
+- 2026-12-02 — `preview` shows the item crop the model gets ("model sees", top-right). Test-time
+  augmentation `model.tta: true` (default): crop + h-flip + 90° + 270° in one batch, probs
+  averaged. Test split, live model: top-1 96.7 → 97.4 %, confident wrong 5 → 3, TACO 37 → 39/56,
+  empty floors confident 1 → 0/200; 5 → ~21 ms per item. Used by pipeline, preview, capture,
+  `classify` command and `classify()`; export parity still checks the plain model.
+- 2026-12-02 — **Tried and rejected: masking the background** of the item crop (pixels outside
+  the item filled with a flat colour). TACO val+test items with their true polygons (n=118,
+  live model + TTA): no mask 86.4 %, perfect mask light grey 78.8 %, white 72.9 %; mask missing
+  15 % / 30 % of the object (what a diff mask does to clear plastic) 55.9 / 59.3 %. The model
+  never saw masked items, and live masks would be imperfect → not implemented. Background
+  influence is handled by a correct floor-only ROI, the item crop and `--augment hands`.
+- 2026-12-02 — **All-plastics TACO model live** (`mobilenet_v3_large-20261202-2140`,
+  models/exp_taco_plastics25; TACO now also bottles, film, wrappers, bags, cups, containers,
+  straws, utensils, styrofoam: 1,260 plastic crops; crisp packets / paper cups left out; val
+  97.0 %). Fair comparison (test items neither model trained on, n=1288, TTA + live thresholds):
+  varied plastics (TACO) right 30.4 → 62.6 % (top-1 66.7 → 91.8 %), all right 82.1 → 83.6 %,
+  confident wrong 24 → 17. Regressions: TACO metal caps/cans → "plastic" 0 → 6 (safe: metal
+  sensor wins); empty floors reach plastic 0.873 → **`class_thresholds.plastic` 0.85 → 0.90**
+  (0/200). Previous model in `models/taco_caps/`. Developer's live result before this: metal and
+  paper fine, red cap fine, "some plastics still wrong". ROI in local.yaml still NOT saved.
+- 2026-12-02 — Mock-bin preview with the all-plastics model (ROI finally saved in local.yaml:
+  `[0.484, 0.260, 0.224, 0.199]`, `b` + item lock, TTA): developer reports metal, paper and
+  plastics now "better and correct" (earlier models: can → paper, red cap → paper, several
+  plastics wrong). Next: `smartbin livetest --items 20`, then `smartbin purge`.

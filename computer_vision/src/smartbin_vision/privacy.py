@@ -36,6 +36,21 @@ def crop_roi(frame: np.ndarray, roi: tuple[float, float, float, float]) -> np.nd
     return frame[y0:y1, x0:x1].copy()
 
 
+def roi_from_points(
+    p0: tuple[int, int], p1: tuple[int, int], width: int, height: int, min_size: float = 0.05
+) -> tuple[float, float, float, float] | None:
+    """ROI fractions (x, y, w, h) from two corners dragged with the mouse, in any order.
+    Points outside the frame are clamped. Returns None if the box is smaller than
+    `min_size` of the frame on either side (a click, not a drag)."""
+    xs = sorted(min(max(v, 0), width) for v in (p0[0], p1[0]))
+    ys = sorted(min(max(v, 0), height) for v in (p0[1], p1[1]))
+    x, y = xs[0] / width, ys[0] / height
+    w, h = (xs[1] - xs[0]) / width, (ys[1] - ys[0]) / height
+    if w < min_size or h < min_size:
+        return None
+    return (round(x, 3), round(y, 3), round(w, 3), round(h, 3))
+
+
 ASSETS = Path(__file__).with_name("assets")
 YUNET_MODEL = ASSETS / "face_detection_yunet_2023mar.onnx"
 

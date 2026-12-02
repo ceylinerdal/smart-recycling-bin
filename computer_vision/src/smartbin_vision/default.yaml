@@ -9,6 +9,19 @@ camera:
   height: 720
   fps: 30
   warmup_frames: 10        # first frames are often dark / unstable
+  reconnect_tries: 5       # USB webcam unplugged / frame lost: reopen up to this many times
+  reconnect_delay_s: 1.0   # wait between tries; 0 tries = stop at the first lost frame
+  # Lock the webcam's automatic adjustments so the picture stays the same all day: auto
+  # exposure / white balance make the empty floor drift (trigger) and differ from the
+  # training photos. null = leave the camera's auto mode. Works on Windows (DirectShow) and
+  # Linux / Raspberry Pi (V4L2); macOS ignores most of these (the log says which were taken).
+  # Find good values with `smartbin preview` on the real bin, then put them in local.yaml.
+  auto_exposure: null      # false = fixed exposure (then set `exposure`)
+  exposure: null           # camera-specific, e.g. -6 on DirectShow, 150 on V4L2
+  auto_white_balance: null # false = fixed colours (then set `white_balance`, Kelvin)
+  white_balance: null      # e.g. 4500
+  autofocus: null          # false = fixed focus (then set `focus`)
+  focus: null              # camera-specific, e.g. 30
 
 # Region of interest: the input chamber only, as fractions of the frame (x, y, w, h).
 # Everything outside the ROI is discarded immediately (KVKK: data minimisation).
@@ -44,9 +57,13 @@ model:
   providers: [CPUExecutionProvider]
   crop_to_item: true       # classify only the part of the ROI that differs from the empty floor
   item_margin: 0.15        # extra border around the item crop (share of its size)
-  # Stricter threshold for single classes, e.g. {paper: 0.85}: the model's typical mistake
-  # is calling a hand / room / metal item "paper", so "paper" can be asked to be surer.
-  class_thresholds: {paper: 0.80}
+  tta: true                # classify the crop 4 ways (flip, 90°, 270°) and average: steadier,
+                           # fewer confident mistakes, ~20 ms instead of 5 ms
+  # Stricter threshold for single classes. paper: the typical mistake is calling a hand /
+  # room / metal item "paper". plastic: the plastic gate opens on vision alone, and the
+  # Drinking Waste model called 25/200 empty plain floors "plastic" at 0.70; the all-plastics
+  # TACO model reaches 0.873 on empty floors at most, so 0.90 keeps a safety margin (0/200).
+  class_thresholds: {paper: 0.80, plastic: 0.90}
 
 paths:
   runtime_dir: runtime     # logs and runtime images (git-ignored)
