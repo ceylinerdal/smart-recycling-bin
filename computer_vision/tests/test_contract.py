@@ -1,0 +1,79 @@
+"""Vision results reach a TCP backend and match docs/backend_contract.md."""
+
+import importlib.util
+import json
+import socket
+import threading
+from pathlib import Path
+from typing import Any
+
+from smartbin_vision.output import TcpJsonSink
+from smartbin_vision.types import UNCERTAIN, ClassificationResult
+
+_spec = importlib.util.spec_from_file_location(
+    "fake_backend", Path(__file__).parents[1] / "scripts" / "fake_backend.py"
+)
+assert _spec is not None and _spec.loader is not None
+fake_backend = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fake_backend)
+
+
+def _result(**kw) -> ClassificationResult:
+    base: dict[str, Any] = dict(
+        item_id=3,
+        label="metal",
+        confidence=0.88,
+        probs={"paper": 0.09, "plastic": 0.03, "metal": 0.88},
+        retakes=0,
+        latency_ms=6.9,
+        model_version="test",
+    )
+    base.update(kw)
+    return ClassificationResult(**base)
+
+
+def test_result_json_passes_contract_validation():
+    assert fake_backend.validate(json.loads(_result().to_json())) == []
+    uncertain = _result(
+        label=UNCERTAIN, confidence=0.58, probs={"paper": 0.39, "plastic": 0.03, "metal": 0.58}
+    )
+    assert fake_backend.validate(json.loads(uncertain.to_json())) == []
+
+
+def test_validation_catches_broken_messages():
+    msg = json.loads(_result().to_json())
+    assert fake_backend.validate({**msg, "image": "..."})  # an image must never be sent
+    assert fake_backend.validate({**msg, "label": "glass"})
+    assert fake_backend.validate({**msg, "confidence": 0.5})  # not the top probability
+    assert fake_backend.validate({k: v for k, v in msg.items() if k != "timestamp"})
+
+
+def test_metal_sensor_overrides_vision():
+    paper = json.loads(_result(label="paper", confidence=0.9).to_json())
+    assert fake_backend.decide(paper, sensor="metal").startswith("metal")
+    assert fake_backend.decide(paper, sensor="none").startswith("paper")
+
+
+def test_tcp_sink_delivers_one_json_line_per_result():
+    server = socket.create_server(("127.0.0.1", 0))
+    port = server.getsockname()[1]
+    received: list[str] = []
+
+    def accept():
+        conn, _ = server.accept()
+        with conn, conn.makefile("r", encoding="utf-8") as lines:
+            received.extend(line.strip() for line in lines)
+
+    t = threading.Thread(target=accept, daemon=True)
+    t.start()
+    sink = TcpJsonSink("127.0.0.1", port)
+    sink.send(_result(item_id=1))
+    sink.send(
+        _result(item_id=2, label="paper", probs={"paper": 0.88, "plastic": 0.03, "metal": 0.09})
+    )
+    sink.close()
+    t.join(timeout=5)
+    server.close()
+    msgs = [json.loads(r) for r in received]
+    assert [m["item_id"] for m in msgs] == [1, 2]
+    assert all(fake_backend.validate(m) == [] for m in msgs)
