@@ -28,7 +28,7 @@ def entry(tmp_path, monkeypatch, helpers):
     module = load_entry()
     loads = []
 
-    def fake_onnx(path, providers):
+    def fake_onnx(path, providers, tta=False):
         loads.append(path)
         return helpers.FixedClassifier([(0.06, 0.91, 0.03)])
 
@@ -128,7 +128,30 @@ def test_real_model_gives_the_same_answer_as_the_onnx_classifier():
 
     module = load_entry()
     img = np.random.default_rng(0).integers(0, 256, (200, 300, 3), dtype=np.uint8)
-    direct = OnnxClassifier(ROOT / "models" / "classifier.onnx").predict(img)
+    tta = module.VisionClassifier().tta  # same setting as the live pipeline (model.tta)
+    direct = OnnxClassifier(ROOT / "models" / "classifier.onnx", tta=tta).predict(img)
     result = module.classify(img)
     assert result["scores"] == direct
     assert result["label"] == max(direct, key=lambda c: direct[c])
+
+
+def test_team_repo_root_finds_the_vision_folder_for_the_pipeline(tmp_path):
+    """Contract option A from the team repo root: smartbin_vision must use computer_vision/."""
+    try:
+        os.symlink(ROOT, tmp_path / "computer_vision", target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create a symlink here (Windows without developer mode)")
+    code = (
+        "import computer_vision.classifier; "
+        "from smartbin_vision.config import PROJECT_ROOT; print(PROJECT_ROOT)"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "SMARTBIN_HOME"}
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env=env,
+        check=True,
+    )
+    assert Path(out.stdout.strip()) == ROOT

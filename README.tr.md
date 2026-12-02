@@ -125,13 +125,16 @@ yollar o anki klasörden bulunur.
 |---|---|
 | `smartbin doctor` | Python, kütüphaneler, torch cihazı (CUDA / MPS / CPU), yüz koruması, model kontrolü |
 | `smartbin cameras` | çalışan kamera indekslerini listeler (USB webcam genelde 1) |
-| `smartbin preview` | ROI kutusu ve gizlilik durumuyla canlı görüntü |
-| `smartbin capture` | veri seti (dataset) fotoğrafı toplama: `p` paper, `l` plastic, `m` metal, `o` other, `n` sonraki eşya |
+| `smartbin preview` | ROI kutusu ve gizlilik durumuyla canlı görüntü; fareyle sürükleyerek yeni ROI çizilir, `s` onu `configs/local.yaml` dosyasına kaydeder, `r` geri alır; modelin canlı etiketini gösterir — ROI'nin tamamı için, ya da `b` ile (boş zemini öğren) yalnızca sarı kutudaki eşya için |
+| `smartbin capture` | veri seti (dataset) fotoğrafı toplama: `b` boş tabanı öğren, `p` paper, `l` plastic, `m` metal, `o` other, `n` sonraki eşya |
 | `smartbin prepare <klasörler>` | train/val/test listesi (manifest), tekrarlar atılır, eşyaya göre bölünür |
 | `smartbin train` | transfer learning (varsayılan MobileNetV3-Large) |
 | `smartbin evaluate` | doğruluk (accuracy), sınıf bazında rapor, karışıklık matrisi (confusion matrix), hata listesi |
 | `smartbin export` | ONNX model + metadata, PyTorch ile karşılaştırılarak kontrol edilir |
-| `smartbin classify <fotoğraflar>` | sabit fotoğrafları etiketler, kamera gerekmez |
+| `smartbin livetest --items 20` | kutuda canlı test: her sonuçtan sonra doğru sınıfa basılır (`p`/`l`/`m`, `x` atla); doğruluk, `uncertain` oranı, gecikme ve geçme kriterlerini yazar; satırlar `runtime/livetest/*.csv` içinde (görüntü yok) |
+| `smartbin purge` | tüm runtime görüntülerini hemen siler (`--results` ile `results.jsonl` da silinir); veri setine dokunmaz |
+| `smartbin promote <klasör>` | eğitilip export edilmiş modeli canlıya alır; eski canlı model `models/<sürümü>/` klasörüne taşınır (aynı yolla geri dönülür) |
+| `smartbin classify <fotoğraflar>` | sabit fotoğrafları etiketler, kamera gerekmez; sınıf klasörleri varsa sınıf bazında doğruluğu ve hangi eşyaların (capture eşya numarası ya da eşya klasörü) yanlış bilindiğini gösterir |
 | `smartbin run` | canlı ayrıştırma; `--show` pencere, `--folder imgs/` fotoğrafları oynatır, `--tcp` backend'e gönderir |
 
 `python -m smartbin_vision <komut>` da çalışır.
@@ -141,17 +144,25 @@ yollar o anki klasörden bulunur.
 smartbin cameras
 smartbin preview --camera 1
 smartbin capture --camera 1
-smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/raw/own
-smartbin train --epochs 25
-smartbin evaluate --source own
-smartbin export
+smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/external/drinking_waste/DrinkingWaste data/external/taco/TACO data/raw/own
+smartbin train --epochs 25 --out models/exp_new
+smartbin evaluate --checkpoint models/exp_new/classifier.pt --source own
+smartbin export --checkpoint models/exp_new/classifier.pt --out models/exp_new/classifier.onnx
+smartbin promote models/exp_new
 smartbin run --camera 1 --show
 ```
-- `preview`: `configs/local.yaml` içindeki ROI'yi sadece bölme tabanını kapsayacak şekilde ayarlayın.
-- `capture`: fotoğraflar kutunun içinde, LED açıkken; her yeni eşyadan önce `n`;
+- `preview`: ROI'yi fareyle sadece bölme tabanını kapsayacak şekilde çizin, `s` ile kaydedin.
+- `capture`: kutu **boşken** başlayın ve `b`'ye basın (tabanı öğrenir). Her fotoğraf, canlı
+  pipeline'ın sınıflandırdığı eşya kesitinin aynısıdır (sarı kutu, üstünde modelin canlı etiketi);
+  tabanda eşya yoksa kaydedilmez.
+  Fotoğraflar kutunun içinde, LED açıkken; her yeni eşyadan önce `n`;
   `data/raw/own/<sınıf>/` içine kaydedilir. Sınıf başına 60+ fotoğraf hedefleyin.
 - `evaluate`: sonuçlar `models/eval/` içinde (`report.json`, `confusion_matrix.png`, `mistakes.csv`).
-- Veri setleri: TrashNet (MIT) ve RealWaste (CC BY-NC-SA 4.0) `data/external/` içinde, kendi
+- Veri setleri: TrashNet (MIT), RealWaste (CC BY-NC-SA 4.0) ve Drinking Waste (CC0; Dataset Ninja
+  arşivini indirip `data/external/drinking_waste/raw` içine açın, sonra
+  `python -I scripts/import_drinking_waste.py data/external/drinking_waste/raw --out data/external/drinking_waste/DrinkingWaste`)
+  ve TACO (CC BY 4.0, ODbL etiketli fotoğraflar alınmaz; `scripts/import_taco.py`, açıklaması
+  dosyanın başında) `data/external/` içinde, kendi
   fotoğraflarımız `data/raw/own/` içinde. `data/` tamamen git dışıdır, takım Drive'ı ile paylaşılır.
 
 ## 6. Ayarlar
@@ -164,9 +175,10 @@ bilgisayarınızda farklı olanı değiştirin (kamera indeksi, ROI). `local.yam
 Modül kişisel veri işlememelidir:
 - Kamera sadece kutu bölmesinin içine bakar. ROI dışındaki her şey ilk adımda kesilip atılır.
 - Yüz koruması (YuNet): bir yüzün ROI'ye ulaştığı kare atılır — asla sınıflandırılmaz, asla
-  saklanmaz. `capture` sadece ROI kesitini kaydeder ve yüz içeren kareleri reddeder.
+  saklanmaz. `capture` sadece ROI içindeki eşya kesitini kaydeder ve yüz içeren kareleri reddeder.
 - Ses yok, video kaydı yok, bulut API'si yok. Sonuçlar görüntü içermez.
-- Çalışma zamanı görüntüleri `retention_days` (varsayılan 30) gün sonra silinir.
+- Çalışma zamanı görüntüleri `retention_days` (varsayılan 30) gün sonra silinir; `smartbin purge`
+  hepsini hemen siler (eller veya oda göründüğü her testten sonra yapın).
 - `classify()`'ın kendi yüz koruması yoktur: ona sadece bölme görüntüsü verin.
 
 Ayrıntılar ve lisanslar: `docs/privacy.md`.
@@ -197,7 +209,7 @@ computer_vision/         (bu repo)
 ├── configs/             local.example.yaml
 ├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py
 ├── tests/               pytest (donanımsız)
-├── docs/                backend_contract.md, privacy.md
+├── docs/                backend_contract.md, privacy.md, webcam.md
 ├── data/  models/  runtime/   (içerikleri git dışı)
 └── .github/workflows/ci.yml   Windows + macOS, Python 3.11 / 3.12 testleri
 ```

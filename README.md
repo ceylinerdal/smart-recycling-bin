@@ -125,13 +125,16 @@ Run them **inside this folder** (`cd computer_vision` in the team repository): p
 |---|---|
 | `smartbin doctor` | checks Python, libraries, torch device (CUDA / MPS / CPU), face guard, model |
 | `smartbin cameras` | lists working camera indices (USB webcam is usually 1) |
-| `smartbin preview` | live view with the ROI box and privacy status |
-| `smartbin capture` | collect dataset photos: `p` paper, `l` plastic, `m` metal, `o` other, `n` next item |
+| `smartbin preview` | live view with the ROI box and privacy status; drag with the mouse to draw a new ROI, `s` saves it to `configs/local.yaml`, `r` resets; shows the model's live label — for the whole ROI, or with `b` (learn the empty floor) only for the item in the yellow box |
+| `smartbin capture` | collect dataset photos: `b` learn the empty floor, `p` paper, `l` plastic, `m` metal, `o` other, `n` next item |
 | `smartbin prepare <folders>` | train/val/test manifest, duplicates removed, split by item |
 | `smartbin train` | transfer learning (MobileNetV3-Large by default) |
 | `smartbin evaluate` | accuracy, per-class report, confusion matrix, list of mistakes |
 | `smartbin export` | ONNX model + metadata, checked against PyTorch |
-| `smartbin classify <photos>` | label still photos, no camera needed |
+| `smartbin livetest --items 20` | live test in the bin: after each result press the true class (`p`/`l`/`m`, `x` skip); prints accuracy, `uncertain` rate, latency and the pass criteria; rows in `runtime/livetest/*.csv` (no images) |
+| `smartbin purge` | delete all runtime images now (`--results` also deletes `results.jsonl`); the dataset is not touched |
+| `smartbin promote <folder>` | make a trained + exported model live; the old live model moves to `models/<its version>/` (go back the same way) |
+| `smartbin classify <photos>` | label still photos, no camera needed; with class folders it shows accuracy per class and which items (capture item number or item folder) were wrong |
 | `smartbin run` | live sorting; `--show` window, `--folder imgs/` to replay photos, `--tcp` to send to backend |
 
 `python -m smartbin_vision <command>` works too.
@@ -141,17 +144,25 @@ Run them **inside this folder** (`cd computer_vision` in the team repository): p
 smartbin cameras
 smartbin preview --camera 1
 smartbin capture --camera 1
-smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/raw/own
-smartbin train --epochs 25
-smartbin evaluate --source own
-smartbin export
+smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/external/drinking_waste/DrinkingWaste data/external/taco/TACO data/raw/own
+smartbin train --epochs 25 --out models/exp_new
+smartbin evaluate --checkpoint models/exp_new/classifier.pt --source own
+smartbin export --checkpoint models/exp_new/classifier.pt --out models/exp_new/classifier.onnx
+smartbin promote models/exp_new
 smartbin run --camera 1 --show
 ```
-- `preview`: adjust the ROI in `configs/local.yaml` so it covers only the chamber floor.
-- `capture`: photos inside the bin, LED on, `n` before every new item; saved to
+- `preview`: drag the ROI so it covers only the chamber floor, press `s` to save it.
+- `capture`: start with the box **empty** and press `b` (learns the floor). Each photo is the
+  same item crop the live pipeline classifies (yellow box, with the model's live label above it);
+  no item on the floor = not saved.
+  Photos inside the bin, LED on, `n` before every new item; saved to
   `data/raw/own/<class>/`. Aim for 60+ photos per class.
 - `evaluate`: results in `models/eval/` (`report.json`, `confusion_matrix.png`, `mistakes.csv`).
-- Datasets: TrashNet (MIT) and RealWaste (CC BY-NC-SA 4.0) in `data/external/`, our own photos
+- Datasets: TrashNet (MIT), RealWaste (CC BY-NC-SA 4.0) and Drinking Waste (CC0; download the
+  Dataset Ninja archive, extract to `data/external/drinking_waste/raw`, then
+  `python -I scripts/import_drinking_waste.py data/external/drinking_waste/raw --out data/external/drinking_waste/DrinkingWaste`)
+  and TACO (CC BY 4.0, ODbL-tagged photos skipped; `scripts/import_taco.py`, see its docstring)
+  in `data/external/`, our own photos
   in `data/raw/own/`. All of `data/` is git-ignored and shared through the team Drive.
 
 ## 6. Configuration
@@ -164,9 +175,10 @@ path and ONNX providers from the same files.
 The module must not process personal data:
 - The camera looks only into the bin chamber. Everything outside the ROI is cut away first.
 - Face guard (YuNet): a frame in which a face reaches the ROI is dropped — never classified,
-  never stored. `capture` saves only the ROI crop and refuses frames with a face.
+  never stored. `capture` saves only the item crop inside the ROI and refuses frames with a face.
 - No audio, no video recording, no cloud API. Results contain no image.
-- Runtime images are deleted after `retention_days` (default 30).
+- Runtime images are deleted after `retention_days` (default 30); `smartbin purge` deletes
+  them all at once (do it after every test where hands or the room were in view).
 - `classify()` has no face guard of its own: pass it chamber images only.
 
 Details and licences: `docs/privacy.md`.
@@ -197,7 +209,7 @@ computer_vision/         (this repository)
 ├── configs/             local.example.yaml
 ├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py
 ├── tests/               pytest (hardware-free)
-├── docs/                backend_contract.md, privacy.md
+├── docs/                backend_contract.md, privacy.md, webcam.md
 ├── data/  models/  runtime/   (git-ignored contents)
 └── .github/workflows/ci.yml   tests on Windows + macOS, Python 3.11 / 3.12
 ```

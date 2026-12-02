@@ -14,7 +14,7 @@ empty plastic bottle is not.
 | Lawful and fair processing | Camera looks only into the input chamber; a sticker on the bin says so |
 | Specific, explicit purpose | Images are used only to classify waste and measure accuracy |
 | Relevant, limited, proportionate (data minimisation) | `crop_roi` discards everything outside the chamber before any other step |
-| Kept only as long as needed | Runtime images are deleted after `retention_days` (default 30) |
+| Kept only as long as needed | Runtime images are deleted after `retention_days` (default 30); `smartbin purge` deletes them all after a test |
 | Data security (Art. 12) | Images stay on the laptop / team Drive with restricted sharing; no cloud API |
 
 Technical measures in the code:
@@ -53,6 +53,8 @@ personal details removed or covered).
 | Pretrained weights (ImageNet) | check model card | cite in the report |
 | TrashNet (Thung & Yang, 2016) | MIT | cite github.com/garythung/trashnet |
 | RealWaste (Single, Iranmanesh & Raad, 2023) | **CC BY-NC-SA 4.0** — the UCI page says CC BY 4.0 but the README inside the zip says CC BY-NC-SA 4.0; we follow the stricter one: non-commercial use only, derivatives under the same licence (checked 2026-12-01) | cite doi:10.24432/C5SS4G and *Information* 14(12):633; only Paper, Cardboard, Plastic, Metal used; 15 images with a face (FaceGuard scan) moved to `excluded_faces/` |
+| Drinking Waste (Serezhkin, Kaggle `arkadiyhacks/drinking-waste-classification`; copy from Dataset Ninja) | **CC0 1.0** (public domain; LICENSE.md in the archive, checked 2026-12-02) | no attribution required, cited anyway; only aluminium can → metal, plastic bottle + plastic milk bottle → plastic (glass skipped); each labelled box cut as a square item crop (`scripts/import_drinking_waste.py`, max 1500 per class); 6 crops flagged by FaceGuard moved to `excluded_faces/` (all false alarms: can openings, milk-jug handles) |
+| TACO (Proença & Simões, 2020; Zenodo 10.5281/zenodo.3587843, v1.0) | **CC BY 4.0** (Zenodo record, checked 2026-12-02) — but some photos are tagged ODbL (OpenLitterMap) in `annotations.json`: **those 139 photos are not used** | cite arXiv:2003.06975; only plastic bottle cap / plastic lid → plastic and metal bottle cap / metal lid / drink can / food can → metal, as square item crops (`scripts/import_taco.py`); only the 301 needed photos downloaded from the dataset's own image server; 2 crops flagged by FaceGuard moved to `excluded_faces/` (one cap with a printed cartoon face) |
 | Other public waste datasets (Kaggle, …) | **check each dataset's licence page before use** | cite in references; some Kaggle sets forbid redistribution |
 | Ultralytics YOLO | AGPL-3.0 | avoided on purpose: AGPL would force the whole project open-source if distributed |
 

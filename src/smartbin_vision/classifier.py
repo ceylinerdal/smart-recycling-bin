@@ -12,9 +12,20 @@ import json
 from pathlib import Path
 from typing import Protocol
 
+import cv2
 import numpy as np
 
 from .preprocess import softmax, to_model_input
+
+# Test-time augmentation: the same crop seen 4 ways (the model was trained with any
+# rotation and flips), probabilities averaged. Measured on the test split: top-1 96.7 ->
+# 97.4 %, confident wrong labels 5 -> 3, empty floors labelled 1 -> 0 of 200, ~20 ms.
+TTA_VIEWS = (
+    lambda x: x,
+    lambda x: cv2.flip(x, 1),
+    lambda x: cv2.rotate(x, cv2.ROTATE_90_CLOCKWISE),
+    lambda x: cv2.rotate(x, cv2.ROTATE_90_COUNTERCLOCKWISE),
+)
 
 
 class Classifier(Protocol):
@@ -30,7 +41,10 @@ def metadata_path(model_path: str | Path) -> Path:
 
 class OnnxClassifier:
     def __init__(
-        self, model_path: str | Path, providers: tuple[str, ...] = ("CPUExecutionProvider",)
+        self,
+        model_path: str | Path,
+        providers: tuple[str, ...] = ("CPUExecutionProvider",),
+        tta: bool = False,
     ):
         import onnxruntime as ort  # "infer" extra
 
@@ -44,6 +58,7 @@ class OnnxClassifier:
         self.classes: tuple[str, ...] = tuple(meta["classes"])
         self.input_size: int = int(meta.get("input_size", 224))
         self.version: str = str(meta.get("version", model_path.stem))
+        self.tta = tta
 
         # Unavailable providers are skipped; CPU is always kept as the last fallback.
         available = ort.get_available_providers()
@@ -55,7 +70,33 @@ class OnnxClassifier:
         self._input = self._session.get_inputs()[0].name
 
     def predict(self, img_bgr: np.ndarray) -> dict[str, float]:
-        x = to_model_input(img_bgr, self.input_size)
-        logits = np.asarray(self._session.run(None, {self._input: x})[0])[0]
-        probs = softmax(logits)
+        views = TTA_VIEWS if self.tta else TTA_VIEWS[:1]
+        x = np.concatenate([to_model_input(v(img_bgr), self.input_size) for v in views])
+        logits = np.asarray(self._session.run(None, {self._input: x})[0])
+        probs = softmax(logits).mean(axis=0)
         return {c: float(p) for c, p in zip(self.classes, probs, strict=True)}
+
+
+def live_label(
+    probs: dict[str, float], threshold: float, class_thresholds: dict[str, float] | None = None
+) -> tuple[str, bool]:
+    """One line for an on-screen view, with the same rule as the live pipeline: the top class,
+    or "uncertain (top)" when it is below its threshold. Returns (text, sure)."""
+    top = max(probs, key=lambda k: probs[k])
+    sure = probs[top] >= (class_thresholds or {}).get(top, threshold)
+    head = top if sure else f"uncertain ({top})"
+    scores = " ".join(f"{k} {v:.2f}" for k, v in probs.items())
+    return f"{head} {probs[top]:.2f}  [{scores}]", sure
+
+
+def try_load_onnx(
+    model_path: str | Path,
+    providers: tuple[str, ...] = ("CPUExecutionProvider",),
+    tta: bool = False,
+) -> OnnxClassifier | None:
+    """The model for an on-screen label, or None (no model file / no onnxruntime) so that
+    preview and capture still work without it."""
+    try:
+        return OnnxClassifier(model_path, providers, tta)
+    except (FileNotFoundError, ImportError):
+        return None

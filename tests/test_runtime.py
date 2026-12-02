@@ -12,7 +12,7 @@ from smartbin_vision.preprocess import softmax, to_model_input
 from smartbin_vision.privacy import FaceGuard
 from smartbin_vision.storage import RuntimeStore
 from smartbin_vision.trigger import ItemTrigger, State
-from smartbin_vision.types import UNCERTAIN
+from smartbin_vision.types import UNCERTAIN, ClassificationResult
 
 
 # ---------------------------------------------------------------- io (Windows paths)
@@ -256,7 +256,7 @@ def test_run_window_shows_trigger_and_result(helpers, tmp_path, monkeypatch):
     monkeypatch.setattr(cv2, "waitKey", lambda ms: -1)
     monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
     frames = [helpers.empty()] * 6 + [helpers.item()] * 8 + [helpers.empty()] * 3
-    pipe, got, _ = _pipeline(helpers, frames, [(0.1, 0.8, 0.1)], tmp_path)
+    pipe, got, _ = _pipeline(helpers, frames, [(0.05, 0.9, 0.05)], tmp_path)
     assert _run_with_window(pipe, max_items=None) == 1
     assert got[0].label == "plastic" and pipe.last_result is got[0]
     assert shown and shown[0] == (480, 640, 3)
@@ -299,3 +299,89 @@ def test_class_threshold_does_not_touch_other_classes(helpers, tmp_path):
     pipe.cfg = replace(pipe.cfg, model=replace(pipe.cfg.model, class_thresholds={"paper": 0.85}))
     pipe.run(max_items=1)
     assert got[0].label == "metal"
+
+
+def test_live_label_uses_the_same_thresholds_as_the_pipeline():
+    from smartbin_vision.classifier import live_label
+
+    text, sure = live_label({"paper": 0.05, "plastic": 0.04, "metal": 0.91}, 0.70)
+    assert sure and text.startswith("metal 0.91") and "plastic 0.04" in text
+    text, sure = live_label({"paper": 0.75, "plastic": 0.15, "metal": 0.10}, 0.70, {"paper": 0.8})
+    assert not sure and text.startswith("uncertain (paper) 0.75")
+    _, sure = live_label({"paper": 0.30, "plastic": 0.35, "metal": 0.35}, 0.70)
+    assert not sure
+
+
+def test_try_load_onnx_without_model_returns_none(tmp_path):
+    from smartbin_vision.classifier import try_load_onnx
+
+    assert try_load_onnx(tmp_path / "missing.onnx") is None
+
+
+def test_purge_all_images_keeps_results_and_dataset(tmp_path):
+    store = RuntimeStore(tmp_path / "runtime")
+    dataset = tmp_path / "data" / "raw" / "own" / "paper" / "paper_i001.jpg"
+    dataset.parent.mkdir(parents=True)
+    dataset.write_bytes(b"x")
+    result = ClassificationResult(item_id=1, label="paper", confidence=0.9, probs={"paper": 0.9})
+    img = np.zeros((10, 10, 3), np.uint8)
+    store.save(result, img)
+    (store.images_dir / "2026-11-01").mkdir()
+    (store.images_dir / "2026-11-01" / "000001_metal.jpg").write_bytes(b"x")
+    assert store.purge_all_images() == 2
+    assert not store.images_dir.exists()
+    assert store.results_file.exists() and dataset.exists()
+    assert store.purge_all_images(results=True) == 0
+    assert not store.results_file.exists()
+
+
+def test_run_window_asks_for_the_true_class_after_each_result(helpers, tmp_path, monkeypatch):
+    import cv2
+
+    from smartbin_vision.cli import _ask_truth, _run_with_window
+
+    monkeypatch.setattr(cv2, "imshow", lambda name, img: None)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    keys = iter([ord("z"), ord("l")])  # an unknown key is ignored, then l = plastic
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: next(keys) if ms == 0 else -1)
+    frames = [helpers.empty()] * 6 + [helpers.item()] * 8 + [helpers.empty()] * 3
+    pipe, _, _ = _pipeline(helpers, frames, [(0.05, 0.9, 0.05)], tmp_path)
+    answers = []
+
+    def ask(view, result):
+        answers.append((result.label, _ask_truth(view, result, {ord("l"): "plastic"})))
+        return False  # stop after the first item
+
+    _run_with_window(pipe, None, ask=ask)
+    assert answers == [("plastic", "plastic")]
+
+
+def test_tta_averages_four_views_in_one_batch():
+    from smartbin_vision.classifier import OnnxClassifier
+
+    class FakeSession:
+        def __init__(self):
+            self.batches = []
+
+        def run(self, _, feeds):
+            x = next(iter(feeds.values()))
+            self.batches.append(x.shape[0])
+            # view i gets logits that favour class i % 3
+            return [
+                np.array([[5.0 if c == i % 3 else 0.0 for c in range(3)] for i in range(len(x))])
+            ]
+
+    clf = OnnxClassifier.__new__(OnnxClassifier)
+    clf.classes, clf.input_size, clf._input = ("paper", "plastic", "metal"), 32, "image"
+    session = FakeSession()
+    clf._session = session  # type: ignore[assignment]
+    img = np.zeros((40, 60, 3), np.uint8)
+    clf.tta = False
+    single = clf.predict(img)
+    clf.tta = True
+    averaged = clf.predict(img)
+    assert session.batches == [1, 4]
+    assert max(single, key=lambda k: single[k]) == "paper" and single["paper"] > 0.9
+    assert abs(sum(averaged.values()) - 1) < 1e-6
+    assert averaged["paper"] > averaged["plastic"]  # views 0 and 3 favour paper
+    assert abs(averaged["plastic"] - averaged["metal"]) < 1e-9

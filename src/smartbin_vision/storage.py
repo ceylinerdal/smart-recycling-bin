@@ -3,7 +3,8 @@
     runtime/results.jsonl
     runtime/images/2026-12-01/000042_plastic.jpg
 
-`purge_old_images` enforces the retention period from configs (KVKK storage limitation).
+`purge_old_images` enforces the retention period from configs (KVKK storage limitation);
+`purge_all_images` (`smartbin purge`) deletes every runtime image at once, e.g. after a test.
 """
 
 from __future__ import annotations
@@ -54,6 +55,19 @@ class RuntimeStore:
                 removed += 1
         if removed:
             log.info("retention: removed %d image folder(s) older than %s", removed, limit)
+        return removed
+
+    def purge_all_images(self, results: bool = False) -> int:
+        """Delete every stored runtime image now (e.g. after a live test where hands or the
+        room were in view). With `results`, also delete results.jsonl (labels only, no
+        images). Returns how many image files were removed. The dataset is not touched."""
+        removed = 0
+        if self.images_dir.exists():
+            removed = sum(1 for p in self.images_dir.rglob("*") if p.is_file())
+            shutil.rmtree(self.images_dir)
+        if results and self.results_file.exists():
+            self.results_file.unlink()
+        log.info("removed %d runtime image file(s)%s", removed, " and results" if results else "")
         return removed
 
     def next_item_id(self) -> int:

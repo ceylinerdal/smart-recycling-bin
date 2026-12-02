@@ -166,6 +166,8 @@ def build_pipeline(
     if source is None:
         source = OpenCVCamera(cfg.camera).open()
     if classifier is None:
-        classifier = OnnxClassifier(PROJECT_ROOT / cfg.model.path, cfg.model.providers)
+        classifier = OnnxClassifier(
+            PROJECT_ROOT / cfg.model.path, cfg.model.providers, cfg.model.tta
+        )
     store = RuntimeStore(cfg.runtime_dir, cfg.privacy.store_images, cfg.privacy.retention_days)
     return VisionPipeline(cfg, source, classifier, sink, store)
