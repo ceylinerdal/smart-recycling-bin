@@ -1,0 +1,58 @@
+# Default settings for the vision subsystem.
+# Copy to configs/local.yaml to override values on your own laptop (git-ignored).
+
+classes: [paper, plastic, metal]      # add "other" if the team decides on a 4th bin
+
+camera:
+  index: 0                 # 0 = built-in camera on a Mac, USB webcam is usually 1
+  width: 1280
+  height: 720
+  fps: 30
+  warmup_frames: 10        # first frames are often dark / unstable
+
+# Region of interest: the input chamber only, as fractions of the frame (x, y, w, h).
+# Everything outside the ROI is discarded immediately (KVKK: data minimisation).
+roi: [0.20, 0.10, 0.60, 0.80]
+
+privacy:
+  face_guard: true         # drop any frame in which a face is detected
+  face_detector: yunet     # yunet (bundled CNN, default) or haar (old, many false alarms)
+  face_score_threshold: 0.8  # yunet only. Lower = finds more faces but more false alarms
+  face_scope: roi          # roi: drop only if a face reaches the ROI; frame: face anywhere
+  face_margin: 0.25        # face box is grown by this share on each side before the check
+  store_images: true       # keep cropped ROI images of sorted items for evaluation
+  retention_days: 30       # runtime images older than this are deleted
+
+trigger:
+  diff_threshold: 25       # pixel difference (0-255) counted as "changed"
+  min_changed_ratio: 0.02  # share of ROI that must change to say "item present"
+  stable_frames: 4         # consecutive similar frames before taking the photo
+  relearn_frames: 900      # still scene this long after a capture (~30 s) = new background
+  background_alpha: 0.05   # how fast the empty background follows slow light changes
+  swap_min_change: 0.30    # share of the item's area that must change vs the last capture = new item
+  swap_max_similarity: 0.85  # ...and colour histograms must differ (1.0 = same colours)
+  min_brightness: 20       # mean grey level (0-255) below this = chamber too dark, frame skipped
+
+model:
+  path: models/classifier.onnx
+  input_size: 224
+  confidence_threshold: 0.70
+  max_retakes: 2
+  # ONNX Runtime execution providers, first available wins. CPU is the default: on an M4
+  # it is ~3x faster than CoreML for MobileNetV3 (CoreML splits the graph into 22 parts)
+  # and gives the same numbers as torch (CoreML runs fp16, probs shift by up to 0.02).
+  providers: [CPUExecutionProvider]
+  crop_to_item: true       # classify only the part of the ROI that differs from the empty floor
+  item_margin: 0.15        # extra border around the item crop (share of its size)
+  # Stricter threshold for single classes, e.g. {paper: 0.85}: the model's typical mistake
+  # is calling a hand / room / metal item "paper", so "paper" can be asked to be surer.
+  class_thresholds: {paper: 0.80}
+
+paths:
+  runtime_dir: runtime     # logs and runtime images (git-ignored)
+  # Busy scenes used only as backgrounds in training (--augment hands). Folders without
+  # paper / plastic / metal on purpose; missing folders are skipped.
+  clutter_dirs:
+    - data/external/realwaste/realwaste-main/RealWaste/Food Organics
+    - data/external/realwaste/realwaste-main/RealWaste/Vegetation
+    - data/external/realwaste/realwaste-main/RealWaste/Textile Trash

@@ -1,0 +1,11 @@
+# Copy this file to configs/local.yaml (git-ignored) and change only what differs on
+# YOUR computer. Everything else comes from the package defaults
+# (src/smartbin_vision/default.yaml).
+#
+# Windows PC example:
+camera:
+  index: 1          # USB webcam; run `smartbin cameras` to find the right index
+
+# macOS example:
+# camera:
+#   index: 0

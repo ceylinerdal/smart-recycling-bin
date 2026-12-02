@@ -1,0 +1,22 @@
+{
+  "classes": [
+    "paper",
+    "plastic",
+    "metal"
+  ],
+  "input_size": 224,
+  "version": "mobilenet_v3_large-20261201-1920",
+  "arch": "mobilenet_v3_large",
+  "val_acc": 0.9705449189985272,
+  "opset": 17,
+  "parity": {
+    "n_images": 300,
+    "agree": 300,
+    "max_prob_diff": 3.129243850708008e-06,
+    "latency_ms_median": 5.3770840022480115,
+    "latency_ms_p95": 5.538682900078129,
+    "providers": [
+      "CPUExecutionProvider"
+    ]
+  }
+}

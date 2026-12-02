@@ -1,0 +1,8 @@
+# Same line endings for everyone, whether they commit from Windows or macOS
+* text=auto eol=lf
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.jpg binary
+*.png binary
+*.onnx binary
+*.pt binary

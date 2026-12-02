@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Data and models never go to git (size + privacy). They live in the team Drive.
+data/raw/
+data/processed/
+data/external/
+runtime/
+models/**/*.onnx
+models/**/*.pt
+models/**/train_history.json
+models/**/*.log
+models/*/classifier.json
+!models/.gitkeep
+
+# Local overrides (camera index, paths on your own laptop)
+configs/local.yaml
+
+# OS
+.DS_Store
+
+# Build output
+dist/
+build/
+models/compare/
