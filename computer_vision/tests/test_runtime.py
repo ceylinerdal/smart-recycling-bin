@@ -445,3 +445,53 @@ def test_tta_averages_four_views_in_one_batch():
     assert abs(sum(averaged.values()) - 1) < 1e-6
     assert averaged["paper"] > averaged["plastic"]  # views 0 and 3 favour paper
     assert abs(averaged["plastic"] - averaged["metal"]) < 1e-9
+
+
+def test_roi_command_sets_and_shows_the_roi(monkeypatch, capsys):
+    import smartbin_vision.config as config
+    from smartbin_vision.cli import main
+
+    saved = []
+    monkeypatch.setattr(config, "save_local_roi", lambda roi, path=None: saved.append(roi) or "x")
+    assert main(["roi", "0.3", "0.55", "0.4", "0.35"]) == 0
+    assert saved == [(0.3, 0.55, 0.4, 0.35)]
+    assert main(["roi", "0.3", "0.8", "0.4", "0.35"]) == 2  # sticks out of the frame
+    assert len(saved) == 1
+    assert main(["roi"]) == 0 and "roi:" in capsys.readouterr().out
+
+
+def test_preview_moves_and_saves_the_roi_with_keys(monkeypatch, capsys):
+    import cv2
+
+    import smartbin_vision.camera as camera
+    import smartbin_vision.config as config
+    from smartbin_vision.cli import main
+
+    class FakeCam:
+        def __init__(self, cfg):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return None
+
+        def read(self):
+            return np.full((240, 320, 3), 200, np.uint8)
+
+    saved = []
+    keys = iter([63233] * 3 + [ord("K"), ord("s"), ord("q")])  # arrow down x3, K, s, q
+    monkeypatch.setattr(camera, "OpenCVCamera", FakeCam)
+    monkeypatch.setattr(config, "save_local_roi", lambda roi, path=None: saved.append(roi) or "x")
+    monkeypatch.setattr(cv2, "imshow", lambda *a: None)
+    monkeypatch.setattr(cv2, "namedWindow", lambda *a: None)
+    monkeypatch.setattr(cv2, "setMouseCallback", lambda *a: None)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    monkeypatch.setattr(cv2, "waitKeyEx", lambda ms: next(keys))
+    start = config.load_config().roi
+    assert main(["preview"]) == 0
+    assert len(saved) == 1
+    x, y, w, h = saved[0]
+    assert (x, w, h) == start[0:1] + start[2:] and y > start[1]
+    assert "(s = save)" in capsys.readouterr().out

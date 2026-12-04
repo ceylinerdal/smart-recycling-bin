@@ -126,6 +126,7 @@ yollar o anki klasörden bulunur.
 | `smartbin doctor` | Python, kütüphaneler, torch cihazı (CUDA / MPS / CPU), yüz koruması, model kontrolü |
 | `smartbin cameras` | çalışan kamera indekslerini listeler (USB webcam genelde 1) |
 | `smartbin preview` | ROI kutusu ve gizlilik durumuyla canlı görüntü; fareyle sürükleyerek (ya da `i`/`j`/`k`/`l` taşı, `+`/`-` boyut) yeni ROI ayarlanır, `s` onu `configs/local.yaml` dosyasına kaydeder, `r` geri alır; boş zemini kendisi öğrenir (`b` yeniden öğretir) ve her eşyayı otomatik işaretler (sarı ITEM kutusu), modelin canlı etiketiyle |
+| `smartbin roi X Y W H` | ROI'yi terminalden ayarlar (görüntünün oranları; `preview`'daki ızgara bu sayıları gösterir); tek başına `smartbin roi` mevcut ROI'yi yazar |
 | `smartbin capture` | veri seti (dataset) fotoğrafı toplama: `b` boş tabanı öğren, `p` paper, `l` plastic, `m` metal, `o` other, `n` sonraki eşya |
 | `smartbin prepare <klasörler>` | train/val/test listesi (manifest), tekrarlar atılır, eşyaya göre bölünür |
 | `smartbin train` | transfer learning (varsayılan MobileNetV3-Large) |

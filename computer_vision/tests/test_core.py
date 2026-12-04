@@ -224,3 +224,24 @@ def test_keyboard_roi_moves_resizes_and_stays_in_frame():
     assert nudge_roi((0.0, 0.0, 0.05, 0.05), "-") == (0.0, 0.0, 0.05, 0.05)  # minimum size
     big = (0.0, 0.0, 1.0, 1.0)
     assert nudge_roi(big, "+") == big
+
+
+def test_key_names_cover_caps_lock_and_arrows():
+    from smartbin_vision.privacy import key_name
+
+    assert key_name(-1) == ""
+    assert key_name(ord("k")) == key_name(ord("K")) == "k"
+    assert key_name(63233) == "k" and key_name(2621440) == "k"  # arrow down: macOS, Windows
+    assert key_name(63234) == "j" and key_name(65363) == "l"
+    assert key_name(ord("+")) == "+"
+
+
+def test_typed_roi_must_fit_the_frame():
+    import pytest
+
+    from smartbin_vision.privacy import check_roi
+
+    assert check_roi((0.3, 0.55, 0.4, 0.35)) == (0.3, 0.55, 0.4, 0.35)
+    for bad in [(0.3, 0.7, 0.4, 0.4), (0.3, 0.5, 0.01, 0.3), (-0.1, 0.5, 0.3, 0.3), (0.1, 0.2)]:
+        with pytest.raises(ValueError):
+            check_roi(bad)
