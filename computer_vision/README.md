@@ -125,7 +125,7 @@ Run them **inside this folder** (`cd computer_vision` in the team repository): p
 |---|---|
 | `smartbin doctor` | checks Python, libraries, torch device (CUDA / MPS / CPU), face guard, model |
 | `smartbin cameras` | lists working camera indices (USB webcam is usually 1) |
-| `smartbin preview` | live view with the ROI box and privacy status; drag with the mouse to draw a new ROI, `s` saves it to `configs/local.yaml`, `r` resets; shows the model's live label — for the whole ROI, or with `b` (learn the empty floor) only for the item in the yellow box |
+| `smartbin preview` | live view with the ROI box and privacy status; drag with the mouse (or `i`/`j`/`k`/`l` move, `+`/`-` size) to set a new ROI, `s` saves it to `configs/local.yaml`, `r` resets; learns the empty floor by itself (`b` re-learns) and marks each item automatically (yellow ITEM box) with the model's live label |
 | `smartbin capture` | collect dataset photos: `b` learn the empty floor, `p` paper, `l` plastic, `m` metal, `o` other, `n` next item |
 | `smartbin prepare <folders>` | train/val/test manifest, duplicates removed, split by item |
 | `smartbin train` | transfer learning (MobileNetV3-Large by default) |
@@ -152,7 +152,7 @@ smartbin export --checkpoint models/exp_new/classifier.pt --out models/exp_new/c
 smartbin promote models/exp_new
 smartbin run --camera 1 --show
 ```
-- `preview`: drag the ROI so it covers only the chamber floor, press `s` to save it.
+- `preview`: set the ROI (mouse or `i`/`j`/`k`/`l`, `+`/`-`) so it covers only the chamber floor, press `s` to save it.
 - `capture`: start with the box **empty** and press `b` (learns the floor). Each photo is the
   same item crop the live pipeline classifies (yellow box, with the model's live label above it);
   no item on the floor = not saved.
