@@ -68,7 +68,8 @@ def test_trigger_relearns_after_permanent_scene_change(trigger_cfg, helpers):
     t = ItemTrigger(cfg)
     t.set_background(helpers.empty())
     moved = np.full((480, 640, 3), 120, dtype=np.uint8)  # camera moved / light switched
-    fired = [t.update(moved) for _ in range(30)]
+    # The whole view changed, so it touches the border: edge wait (45) + relearn (10).
+    fired = [t.update(moved) for _ in range(80)]
     assert sum(fired) == 1  # the change itself looks like one item (unavoidable)
     assert t.state == State.EMPTY  # but it no longer waits forever
     item = moved.copy()
@@ -145,6 +146,42 @@ def test_trigger_follows_slow_light_drift(trigger_cfg, helpers):
     item = drift[-1].copy()
     item[200:320, 300:420] = (30, 200, 220)
     assert sum(t.update(f) for f in [drift[-1]] * 3 + [item] * 8) == 1
+
+
+def _arm(frame, x1=320, y0=210, y1=270):
+    """An arm reaching in from the left border of the chamber."""
+    f = frame.copy()
+    f[y0:y1, 0:x1] = (90, 120, 170)
+    return f
+
+
+def test_trigger_waits_until_the_arm_is_gone(trigger_cfg, helpers):
+    t = ItemTrigger(replace(trigger_cfg, edge_wait_frames=45))
+    t.set_background(helpers.empty())
+    item = helpers.item(x=300, y=200, size=120)
+    held = [t.update(_arm(item)) for _ in range(20)]  # hand holds the item still
+    assert not any(held) and t.arm_in_view
+    after = [t.update(item) for _ in range(10)]  # hand leaves, item lies alone
+    assert sum(after) == 1 and not t.arm_in_view
+    assert not any(t.update(item) for _ in range(20))  # counted once
+
+
+def test_trigger_captures_item_lying_on_the_border_after_a_while(trigger_cfg, helpers):
+    t = ItemTrigger(replace(trigger_cfg, edge_wait_frames=10))
+    t.set_background(helpers.empty())
+    big = helpers.item(x=0, y=150, size=200)  # item touches the ROI border
+    fired = [t.update(big) for _ in range(30)]
+    assert sum(fired) == 1
+    assert fired.index(True) >= 10  # only after the edge wait
+
+
+def test_trigger_sees_coloured_item_on_floor_of_same_brightness(trigger_cfg):
+    floor = np.full((480, 640, 3), 128, dtype=np.uint8)
+    item = floor.copy()
+    item[200:320, 300:420] = (200, 100, 110)  # grey level ~114: only 14 from the floor
+    t = ItemTrigger(trigger_cfg)
+    t.set_background(floor)
+    assert sum(t.update(f) for f in [floor] * 3 + [item] * 8) == 1
 
 
 # ---------------------------------------------------------------- preprocess

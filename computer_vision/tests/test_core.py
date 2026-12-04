@@ -208,3 +208,19 @@ def test_paste_inset_draws_model_view_in_corner():
     tiny = np.zeros((100, 100, 3), np.uint8)
     _paste_inset(tiny, np.full((50, 30, 3), 200, np.uint8))  # too small: nothing drawn
     assert tiny.max() == 0
+
+
+def test_keyboard_roi_moves_resizes_and_stays_in_frame():
+    from smartbin_vision.privacy import nudge_roi
+
+    roi = (0.40, 0.40, 0.20, 0.20)
+    assert nudge_roi(roi, "k") == (0.40, 0.42, 0.20, 0.20)  # down
+    assert nudge_roi(roi, "j") == (0.38, 0.40, 0.20, 0.20)  # left
+    assert nudge_roi(roi, "+") == (0.38, 0.38, 0.24, 0.24)  # grows around the centre
+    assert nudge_roi(roi, "-") == (0.42, 0.42, 0.16, 0.16)
+    assert nudge_roi(roi, "x") == roi
+    assert nudge_roi((0.0, 0.0, 0.2, 0.2), "i") == (0.0, 0.0, 0.2, 0.2)  # clamped at the top
+    assert nudge_roi((0.85, 0.5, 0.15, 0.2), "l") == (0.85, 0.5, 0.15, 0.2)  # right edge
+    assert nudge_roi((0.0, 0.0, 0.05, 0.05), "-") == (0.0, 0.0, 0.05, 0.05)  # minimum size
+    big = (0.0, 0.0, 1.0, 1.0)
+    assert nudge_roi(big, "+") == big

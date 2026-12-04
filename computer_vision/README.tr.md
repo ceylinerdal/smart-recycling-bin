@@ -132,6 +132,7 @@ yollar o anki klasörden bulunur.
 | `smartbin evaluate` | doğruluk (accuracy), sınıf bazında rapor, karışıklık matrisi (confusion matrix), hata listesi |
 | `smartbin export` | ONNX model + metadata, PyTorch ile karşılaştırılarak kontrol edilir |
 | `smartbin livetest --items 20` | kutuda canlı test: her sonuçtan sonra doğru sınıfa basılır (`p`/`l`/`m`, `x` atla); doğruluk, `uncertain` oranı, gecikme ve geçme kriterlerini yazar; satırlar `runtime/livetest/*.csv` içinde (görüntü yok) |
+| `smartbin livetest --resume` / `--report` | yarıda kalan teste `--items` toplamına kadar devam / kamera olmadan tüm test dosyalarının tek raporu |
 | `smartbin purge` | tüm runtime görüntülerini hemen siler (`--results` ile `results.jsonl` da silinir); veri setine dokunmaz |
 | `smartbin promote <klasör>` | eğitilip export edilmiş modeli canlıya alır; eski canlı model `models/<sürümü>/` klasörüne taşınır (aynı yolla geri dönülür) |
 | `smartbin classify <fotoğraflar>` | sabit fotoğrafları etiketler, kamera gerekmez; sınıf klasörleri varsa sınıf bazında doğruluğu ve hangi eşyaların (capture eşya numarası ya da eşya klasörü) yanlış bilindiğini gösterir |

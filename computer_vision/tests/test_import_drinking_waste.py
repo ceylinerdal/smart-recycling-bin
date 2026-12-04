@@ -59,6 +59,7 @@ def test_convert_maps_classes_skips_glass_and_groups_by_photo(tmp_path):
         "plastic/c/c_o0.jpg",
     ]
     crop = cv2.imread(str(out / "metal" / "a" / "a_o0.jpg"))
+    assert crop is not None
     assert crop.shape[0] == crop.shape[1]  # square, like the live item crop
 
 

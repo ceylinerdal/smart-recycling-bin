@@ -61,3 +61,34 @@ def test_report_fails_on_slow_or_too_many_wrong():
 
 def test_empty_report():
     assert format_report(report([])) == "no items answered"
+
+
+def test_stopped_test_files_combine_in_order(tmp_path):
+    from smartbin_vision.livetest import livetest_files, read_many
+
+    assert livetest_files(tmp_path / "missing") == []
+    first = tmp_path / "livetest_20261204_133339.csv"
+    second = tmp_path / "livetest_20261204_133843.csv"
+    append_row(second, make_row(result(5, "metal"), "metal"))
+    append_row(first, make_row(result(1, "paper"), "plastic"))
+    append_row(first, make_row(result(2, "paper"), "paper"))
+    (tmp_path / "notes.csv").write_text("x\n")
+    files = livetest_files(tmp_path)
+    assert files == [first, second]
+    rows = read_many(files)
+    assert [r["item_id"] for r in rows] == ["1", "2", "5"]
+    rep = report(rows)
+    assert (rep["items"], rep["right"], rep["wrong"]) == (3, 2, 1)
+
+
+def test_livetest_report_command_needs_no_camera(tmp_path, capsys):
+    from smartbin_vision.cli import main
+
+    a, b = tmp_path / "livetest_1.csv", tmp_path / "livetest_2.csv"
+    for i in range(9):
+        append_row(a, make_row(result(i, "paper"), "paper"))
+    append_row(b, make_row(result(9, "uncertain"), "metal"))
+    assert main(["livetest", "--report", str(a), str(b)]) == 0
+    out = capsys.readouterr().out
+    assert "items 10: right 9, uncertain 1, wrong 0" in out
+    assert "PASS  right_or_uncertain_90" in out

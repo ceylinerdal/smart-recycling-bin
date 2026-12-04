@@ -1,54 +1,70 @@
 {
   "paper": {
-    "precision": 0.9828178694158075,
-    "recall": 0.9727891156462585,
-    "f1-score": 0.9777777777777777,
+    "precision": 0.9728813559322034,
+    "recall": 0.9761904761904762,
+    "f1-score": 0.9745331069609507,
     "support": 294.0
   },
   "plastic": {
-    "precision": 0.9433962264150944,
-    "recall": 0.9433962264150944,
-    "f1-score": 0.9433962264150944,
-    "support": 212.0
+    "precision": 0.968595041322314,
+    "recall": 0.9406099518459069,
+    "f1-score": 0.9543973941368078,
+    "support": 623.0
   },
   "metal": {
-    "precision": 0.9347826086956522,
-    "recall": 0.9502762430939227,
-    "f1-score": 0.9424657534246575,
-    "support": 181.0
+    "precision": 0.9203980099502488,
+    "recall": 0.961038961038961,
+    "f1-score": 0.940279542566709,
+    "support": 385.0
   },
-  "accuracy": 0.9577874818049491,
+  "accuracy": 0.9546850998463902,
   "macro avg": {
-    "precision": 0.9536655681755181,
-    "recall": 0.9554871950517585,
-    "f1-score": 0.9545465858725098,
-    "support": 687.0
+    "precision": 0.953958135734922,
+    "recall": 0.9592797963584481,
+    "f1-score": 0.9564033478881558,
+    "support": 1302.0
   },
   "weighted avg": {
-    "precision": 0.9579972427687926,
-    "recall": 0.9577874818049491,
-    "f1-score": 0.9578645822948029,
-    "support": 687.0
+    "precision": 0.9553111084629148,
+    "recall": 0.9546850998463902,
+    "f1-score": 0.9547695344715311,
+    "support": 1302.0
   },
   "split": "test",
-  "n_images": 687,
+  "n_images": 1302,
   "source_filter": null,
   "by_source": {
+    "DrinkingWaste": {
+      "n_images": 395,
+      "accuracy": 1.0,
+      "recall": {
+        "plastic": 1.0,
+        "metal": 1.0
+      }
+    },
     "RealWaste": {
       "n_images": 401,
       "accuracy": 0.9476309226932669,
       "recall": {
         "paper": 0.972027972027972,
-        "plastic": 0.9424460431654677,
-        "metal": 0.9243697478991597
+        "plastic": 0.9064748201438849,
+        "metal": 0.9663865546218487
+      }
+    },
+    "TACO": {
+      "n_images": 220,
+      "accuracy": 0.8636363636363636,
+      "recall": {
+        "plastic": 0.8972972972972973,
+        "metal": 0.6857142857142857
       }
     },
     "dataset-resized": {
       "n_images": 286,
       "accuracy": 0.972027972027972,
       "recall": {
-        "paper": 0.9735099337748344,
-        "plastic": 0.9452054794520548,
+        "paper": 0.9801324503311258,
+        "plastic": 0.9315068493150684,
         "metal": 1.0
       }
     }

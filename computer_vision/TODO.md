@@ -62,7 +62,7 @@ metal never a confident wrong label, latency < 1 s.
 
 ### E. Live test in the mock bin
 - [ ] E1. Pick 20 items **not used in capture** (≈ 7 paper, 7 plastic, 6 metal, incl. caps).
-- [ ] E2. `smartbin livetest --camera 1 --items 20`; drop each item, hands away, wait for the
+- [ ] E2. (4 Dec: 7/20 done, `--resume` continues) `smartbin livetest --camera 1 --items 20`; drop each item, hands away, wait for the
       label, press its true class (`p` / `l` / `m`), take it out.
 - [ ] E3. The table per item is written for you: `runtime/livetest/livetest_<time>.csv`
       (true class, label, confidence, latency, right / `uncertain` / wrong).
@@ -81,7 +81,7 @@ metal never a confident wrong label, latency < 1 s.
 ### G. GitHub
 - [ ] G1. Create the GitHub repo (private or team), add teammates.
 - [ ] G2. Check nothing private is committed (`git status`, no data/models/local config/photos).
-- [ ] G3. README section "Running it (team)": setup Mac/Windows, `doctor`, `run --show`,
+- [x] G3. (README §1–2 + commands table cover it; team repo has it) README section "Running it (team)": setup Mac/Windows, `doctor`, `run --show`,
       `run --tcp`, where to get the model (Drive).
 - [ ] G4. `git push`; ask one teammate to try the README on their computer.
 
@@ -91,12 +91,13 @@ metal never a confident wrong label, latency < 1 s.
 - [ ] H2. Arduino Uno vs STM32 — ask Gökdeniz.
 
 ## Fri 4 Dec — progress report (vision section)
-- [ ] I1. Architecture diagram (camera → FaceGuard → ROI → trigger → ONNX → JSON).
-- [ ] I2. Data: TrashNet, RealWaste, own dataset (counts per class, licences + citations).
-- [ ] I3. Training: MobileNetV3-Large, augmentations, MobileNetV3 vs EfficientNet-B0 table.
-- [ ] I4. Results: test accuracy per source, confusion matrix, latency, mock-bin live test.
-- [ ] I5. Failure analysis: "background → paper", hands, red cap → metal, and how each was fixed.
-- [ ] I6. KVKK measures (ROI, FaceGuard, no storage/cloud) + licences.
+Draft: `docs/progress_report_vision.md` (I4 live-test line to update after the 20 items).
+- [x] I1. Architecture diagram (camera → FaceGuard → ROI → trigger → ONNX → JSON).
+- [x] I2. Data: TrashNet, RealWaste, own dataset (counts per class, licences + citations).
+- [x] I3. Training: MobileNetV3-Large, augmentations, MobileNetV3 vs EfficientNet-B0 table.
+- [x] I4. Results: test accuracy per source, confusion matrix, latency, mock-bin live test.
+- [x] I5. Failure analysis: "background → paper", hands, red cap → metal, and how each was fixed.
+- [x] I6. KVKK measures (ROI, FaceGuard, no storage/cloud) + licences.
 - [ ] I7. Send the draft to Ceylin.
 
 ## Sat 5 Dec — buffer
