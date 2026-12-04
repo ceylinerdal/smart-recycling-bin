@@ -64,6 +64,38 @@ ROI_KEYS: dict[str, tuple[float, float, float]] = {
 }
 
 
+# Arrow-key codes from cv2.waitKeyEx (macOS, Windows, Linux) -> the move letters above.
+ARROW_KEYS: dict[int, str] = {
+    63232: "i", 63233: "k", 63234: "j", 63235: "l",  # macOS
+    2490368: "i", 2621440: "k", 2424832: "j", 2555904: "l",  # Windows
+    65362: "i", 65364: "k", 65361: "j", 65363: "l",  # Linux (GTK)
+}  # fmt: skip
+
+
+def key_name(code: int) -> str:
+    """One lower-case character for a cv2.waitKeyEx code ("" for no key), so Caps Lock and
+    the arrow keys work too."""
+    if code < 0:
+        return ""
+    if code in ARROW_KEYS:
+        return ARROW_KEYS[code]
+    low = code & 0xFF
+    return chr(low).lower() if 32 < low < 127 else ""
+
+
+def check_roi(roi: tuple[float, ...], min_size: float = 0.05) -> tuple[float, float, float, float]:
+    """A typed-in ROI (x, y, w, h fractions): inside the frame and not tiny, else ValueError."""
+    if len(roi) != 4:
+        raise ValueError("give 4 numbers: x y width height (fractions 0-1)")
+    x, y, w, h = roi
+    if min(x, y) < 0 or w < min_size or h < min_size or x + w > 1.0001 or y + h > 1.0001:
+        raise ValueError(
+            f"roi {list(roi)} must lie inside the frame (x + width <= 1, y + height <= 1) "
+            f"and each side >= {min_size}"
+        )
+    return (round(x, 3), round(y, 3), round(w, 3), round(h, 3))
+
+
 def nudge_roi(
     roi: tuple[float, float, float, float], key: str, step: float = 0.02, min_size: float = 0.05
 ) -> tuple[float, float, float, float]:

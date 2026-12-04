@@ -2,7 +2,8 @@
 
     smartbin doctor            check Python, libraries, device, cameras
     smartbin cameras           list working camera indices
-    smartbin preview           live view with ROI box and privacy status
+    smartbin preview           live view with ROI box, grid and privacy status
+    smartbin roi [X Y W H]     show or set the ROI from the terminal (no window needed)
     smartbin capture           collect labelled dataset photos
     smartbin prepare           build train/val/test split manifest
     smartbin train             train the classifier
@@ -122,13 +123,47 @@ def _paste_inset(view, img, size: int = 180) -> None:
     cv2.putText(view, "model sees", (x0, y0 - 8), cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 220, 255), 2)
 
 
+def _draw_grid(view) -> None:
+    """Thin grid every 0.1 of the frame with its value, to read ROI numbers for `smartbin roi`."""
+    import cv2
+
+    h, w = view.shape[:2]
+    for i in range(1, 10):
+        x, y = int(w * i / 10), int(h * i / 10)
+        cv2.line(view, (x, 0), (x, h), (110, 110, 110), 1)
+        cv2.line(view, (0, y), (w, y), (110, 110, 110), 1)
+        cv2.putText(view, f"{i / 10:.1f}", (x + 3, h - 30), 0, 0.45, (200, 200, 200), 1)
+        cv2.putText(view, f"{i / 10:.1f}", (w - 40, y - 4), 0, 0.45, (200, 200, 200), 1)
+
+
+def cmd_roi(args) -> int:
+    """Show or set the ROI without a window: smartbin roi X Y WIDTH HEIGHT (fractions)."""
+    from .config import save_local_roi
+    from .privacy import check_roi
+
+    if not args.values:
+        cfg = _cfg(args)
+        print(f"roi: {list(cfg.roi)}  (x, y, width, height as fractions of the frame)")
+        print("set it:  smartbin roi X Y WIDTH HEIGHT   e.g. smartbin roi 0.30 0.55 0.40 0.35")
+        print("the grid in `smartbin preview` shows these fractions")
+        return 0
+    try:
+        roi = check_roi(tuple(args.values))
+    except ValueError as e:
+        print(e)
+        return 2
+    path = save_local_roi(roi)
+    print(f"saved roi {list(roi)} to {path}")
+    return 0
+
+
 def cmd_preview(args) -> int:
     import cv2
 
     from .camera import OpenCVCamera
     from .classifier import live_label, try_load_onnx
     from .config import save_local_roi
-    from .privacy import ROI_KEYS, FaceGuard, crop_roi, nudge_roi, roi_from_points
+    from .privacy import ROI_KEYS, FaceGuard, crop_roi, key_name, nudge_roi, roi_from_points
     from .trigger import ItemTrigger
 
     cfg = _cfg(args)
@@ -245,7 +280,7 @@ def cmd_preview(args) -> int:
                 )
             cv2.putText(
                 view,
-                "drag or i/j/k/l move, +/- size = new ROI  s = save  r = reset  "
+                "drag, arrows or i/j/k/l move, +/- size = new ROI  s = save  r = reset  "
                 "b = re-learn empty floor  q = quit",
                 (10, 90),
                 cv2.FONT_HERSHEY_SIMPLEX,
@@ -253,23 +288,25 @@ def cmd_preview(args) -> int:
                 (255, 255, 255),
                 2,
             )
+            _draw_grid(view)
             cv2.imshow(window, view)
-            key = cv2.waitKey(1) & 0xFF
-            if key == ord("q"):
+            key = key_name(cv2.waitKeyEx(1))
+            if key == "q":
                 break
-            if key == ord("s") and roi != saved_roi:
+            if key == "s" and roi != saved_roi:
                 path = save_local_roi(roi)
                 saved_roi = roi
                 print(f"saved roi {list(roi)} to {path}")
-            if key == ord("r"):
+            if key == "r":
                 roi = saved_roi
                 guard.roi = roi
                 trigger = ItemTrigger(cfg.trigger)
-            if chr(key) in ROI_KEYS:
-                roi = nudge_roi(roi, chr(key))
+            if key in ROI_KEYS:
+                roi = nudge_roi(roi, key)
                 guard.roi = roi
                 trigger = ItemTrigger(cfg.trigger)
-            if key == ord("b") and chamber is not None:
+                print(f"roi {list(roi)}  (s = save)")
+            if key == "b" and chamber is not None:
                 trigger.set_background(chamber)
                 print("empty floor learned - the label now follows the item")
     cv2.destroyAllWindows()
@@ -711,6 +748,10 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("preview")
     s.add_argument("--camera", type=int)
     s.set_defaults(func=cmd_preview)
+
+    s = sub.add_parser("roi", help="show the ROI, or set it: smartbin roi X Y WIDTH HEIGHT")
+    s.add_argument("values", nargs="*", type=float, metavar="N")
+    s.set_defaults(func=cmd_roi)
 
     s = sub.add_parser("capture")
     s.add_argument("--camera", type=int)
