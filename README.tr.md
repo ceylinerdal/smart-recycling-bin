@@ -125,7 +125,7 @@ yollar o anki klasörden bulunur.
 |---|---|
 | `smartbin doctor` | Python, kütüphaneler, torch cihazı (CUDA / MPS / CPU), yüz koruması, model kontrolü |
 | `smartbin cameras` | çalışan kamera indekslerini listeler (USB webcam genelde 1) |
-| `smartbin preview` | ROI kutusu ve gizlilik durumuyla canlı görüntü; fareyle sürükleyerek yeni ROI çizilir, `s` onu `configs/local.yaml` dosyasına kaydeder, `r` geri alır; modelin canlı etiketini gösterir — ROI'nin tamamı için, ya da `b` ile (boş zemini öğren) yalnızca sarı kutudaki eşya için |
+| `smartbin preview` | ROI kutusu ve gizlilik durumuyla canlı görüntü; fareyle sürükleyerek (ya da `i`/`j`/`k`/`l` taşı, `+`/`-` boyut) yeni ROI ayarlanır, `s` onu `configs/local.yaml` dosyasına kaydeder, `r` geri alır; boş zemini kendisi öğrenir (`b` yeniden öğretir) ve her eşyayı otomatik işaretler (sarı ITEM kutusu), modelin canlı etiketiyle |
 | `smartbin capture` | veri seti (dataset) fotoğrafı toplama: `b` boş tabanı öğren, `p` paper, `l` plastic, `m` metal, `o` other, `n` sonraki eşya |
 | `smartbin prepare <klasörler>` | train/val/test listesi (manifest), tekrarlar atılır, eşyaya göre bölünür |
 | `smartbin train` | transfer learning (varsayılan MobileNetV3-Large) |
@@ -152,7 +152,7 @@ smartbin export --checkpoint models/exp_new/classifier.pt --out models/exp_new/c
 smartbin promote models/exp_new
 smartbin run --camera 1 --show
 ```
-- `preview`: ROI'yi fareyle sadece bölme tabanını kapsayacak şekilde çizin, `s` ile kaydedin.
+- `preview`: ROI'yi (fare ya da `i`/`j`/`k`/`l`, `+`/`-`) sadece bölme tabanını kapsayacak şekilde ayarlayın, `s` ile kaydedin.
 - `capture`: kutu **boşken** başlayın ve `b`'ye basın (tabanı öğrenir). Her fotoğraf, canlı
   pipeline'ın sınıflandırdığı eşya kesitinin aynısıdır (sarı kutu, üstünde modelin canlı etiketi);
   tabanda eşya yoksa kaydedilmez.

@@ -12,7 +12,7 @@ output is a small JSON message per item; images never leave the subsystem.
 
 | Target (Part II report) | Value | Status |
 |---|---|---|
-| Accuracy on our own test items | ≥ 90 % | public test split 95.5 % top-1; mock-bin live test in progress |
+| Accuracy on our own test items | ≥ 90 % | public test split 95.5 % top-1; mock-bin live 9/10 right or `uncertain` (10 of 20 items) |
 | Time per item | < 1 s | ~20 ms median, 143 ms max (live, MacBook M4 CPU) |
 | Metal never confidently wrong | 0 | 0 so far (live) |
 | No personal data processed | KVKK 6698 | ROI + face guard + retention, see §7 |
@@ -103,8 +103,10 @@ default rule instead of opening a wrong gate.
 **Speed:** ONNX model 5 ms per image on CPU (MacBook M4), ~20 ms with TTA; whole pipeline
 per item 15–143 ms in the live test (target < 1 s).
 
-**Mock-bin live test** *(live test, preliminary 7 of 20 items)*: right 4, `uncertain` 2, wrong 1
-(a plastic item → paper 0.86); metal never confidently wrong; latency max 143 ms.
+**Mock-bin live test** *(live test, 10 of 20 items so far)*: right 5, `uncertain` 4, wrong 1
+→ **9/10 right or `uncertain` (90 %)**; the one mistake was a plastic item → paper 0.86 (sent to
+the paper bin, no wrong gate opened). Metal never confidently wrong; latency median 22 ms,
+max 143 ms. All three pass criteria are met so far.
 
 ## 6. Problems found and how they were solved
 

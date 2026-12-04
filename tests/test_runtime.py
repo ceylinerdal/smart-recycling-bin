@@ -299,6 +299,29 @@ def test_run_window_shows_trigger_and_result(helpers, tmp_path, monkeypatch):
     assert shown and shown[0] == (480, 640, 3)
 
 
+def test_run_window_marks_the_item_live_before_the_photo(helpers, tmp_path, monkeypatch):
+    import cv2
+
+    from smartbin_vision.cli import _run_with_window
+
+    texts: list[str] = []
+    real_put = cv2.putText
+    monkeypatch.setattr(cv2, "imshow", lambda name, img: None)
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: -1)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    monkeypatch.setattr(
+        cv2,
+        "putText",
+        lambda img, text, *a, **k: (texts.append(text), real_put(img, text, *a, **k)),
+    )
+    # only one item frame: too short to be captured, but it must be boxed at once
+    frames = [helpers.empty()] * 6 + [helpers.item()] + [helpers.empty()] * 3
+    pipe, got, _ = _pipeline(helpers, frames, [(0.05, 0.9, 0.05)], tmp_path)
+    _run_with_window(pipe, max_items=None)
+    assert got == []
+    assert texts.count("ITEM") == 1
+
+
 def test_pipeline_classifies_the_item_crop(helpers, tmp_path, monkeypatch):
     frames = [helpers.empty()] * 6 + [helpers.item(x=300, y=200, size=120)] * 8
     pipe, got, _ = _pipeline(helpers, frames, [(0.1, 0.8, 0.1)], tmp_path)

@@ -133,8 +133,8 @@ def cmd_preview(args) -> int:
 
     cfg = _cfg(args)
     guard = FaceGuard.from_config(cfg)
-    # b = learn the empty floor; then the label is for the item only (yellow box), the same
-    # crop live sorting and capture use. A new ROI forgets the floor.
+    # The empty floor is learned by itself (b forces it); then the label is for the item only
+    # (yellow box), the same crop live sorting and capture use. A new ROI forgets the floor.
     trigger = ItemTrigger(cfg.trigger)
     clf = try_load_onnx(PROJECT_ROOT / cfg.model.path, cfg.model.providers, cfg.model.tta)
     if clf is None:
@@ -196,6 +196,10 @@ def cmd_preview(args) -> int:
             roi_text += "" if roi == saved_roi else "  NOT SAVED (s = save)"
             cv2.putText(view, roi_text, (10, 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 220, 255), 2)
             chamber = None if face else crop_roi(frame, roi)
+            if chamber is not None:
+                # Learns the empty floor by itself once the view is still (b forces it now),
+                # follows slow light changes, and finds the item like the live pipeline.
+                trigger.update(chamber)
             if clf is not None and chamber is not None:
                 rx, ry = int(x * w), int(y * h)
                 box = trigger.item_box(chamber, cfg.model.item_margin) if trigger.ready else None
@@ -205,6 +209,15 @@ def cmd_preview(args) -> int:
                     bx0, by0, bx1, by1 = box
                     cv2.rectangle(
                         view, (rx + bx0, ry + by0), (rx + bx1, ry + by1), (0, 220, 255), 2
+                    )
+                    cv2.putText(
+                        view,
+                        "ITEM",
+                        (rx + bx0, max(ry + by0 - 6, 12)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (0, 220, 255),
+                        2,
                     )
                     seen = chamber[by0:by1, bx0:bx1]
                     _paste_inset(view, seen)
@@ -220,7 +233,7 @@ def cmd_preview(args) -> int:
                         cfg.model.confidence_threshold,
                         cfg.model.class_thresholds,
                     )
-                    line = "whole ROI (b = lock on item): " + text
+                    line = "learning empty floor (keep it empty) - whole ROI: " + text
                 cv2.putText(
                     view,
                     line,
@@ -233,7 +246,7 @@ def cmd_preview(args) -> int:
             cv2.putText(
                 view,
                 "drag or i/j/k/l move, +/- size = new ROI  s = save  r = reset  "
-                "b = learn empty floor  q = quit",
+                "b = re-learn empty floor  q = quit",
                 (10, 90),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.55,
@@ -476,6 +489,7 @@ def _run_with_window(pipe, max_items: int | None, ask=None) -> int:
 
     import cv2
 
+    from .privacy import crop_roi
     from .types import ClassificationResult
 
     if pipe.store:
@@ -507,6 +521,27 @@ def _run_with_window(pipe, max_items: int | None, ask=None) -> int:
             thick = 6 if time.monotonic() < flash_until else 2  # thick box = photo taken
             p0, p1 = (int(x * w), int(y * h)), (int((x + rw) * w), int((y + rh) * h))
             cv2.rectangle(view, p0, p1, color, thick)
+            if trig.ready and not pipe.face_blocked and not pipe.too_dark:
+                # Item found automatically (what differs from the empty floor), every frame.
+                live = trig.item_box(crop_roi(frame, pipe.cfg.roi), pipe.cfg.model.item_margin)
+                if live is not None:
+                    ix0, iy0, ix1, iy1 = live
+                    cv2.rectangle(
+                        view,
+                        (p0[0] + ix0, p0[1] + iy0),
+                        (p0[0] + ix1, p0[1] + iy1),
+                        (0, 220, 255),
+                        2,
+                    )
+                    cv2.putText(
+                        view,
+                        "ITEM",
+                        (p0[0] + ix0, max(p0[1] + iy0 - 6, 12)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.6,
+                        (0, 220, 255),
+                        2,
+                    )
             if pipe.last_box is not None and time.monotonic() < flash_until + 2.0:
                 bx0, by0, bx1, by1 = pipe.last_box  # item crop the model looked at
                 cv2.rectangle(
