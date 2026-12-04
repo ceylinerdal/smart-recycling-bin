@@ -128,7 +128,7 @@ def cmd_preview(args) -> int:
     from .camera import OpenCVCamera
     from .classifier import live_label, try_load_onnx
     from .config import save_local_roi
-    from .privacy import FaceGuard, crop_roi, roi_from_points
+    from .privacy import ROI_KEYS, FaceGuard, crop_roi, nudge_roi, roi_from_points
     from .trigger import ItemTrigger
 
     cfg = _cfg(args)
@@ -232,10 +232,11 @@ def cmd_preview(args) -> int:
                 )
             cv2.putText(
                 view,
-                "drag = new ROI  s = save  r = reset  b = learn empty floor  q = quit",
+                "drag or i/j/k/l move, +/- size = new ROI  s = save  r = reset  "
+                "b = learn empty floor  q = quit",
                 (10, 90),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
+                0.55,
                 (255, 255, 255),
                 2,
             )
@@ -249,6 +250,10 @@ def cmd_preview(args) -> int:
                 print(f"saved roi {list(roi)} to {path}")
             if key == ord("r"):
                 roi = saved_roi
+                guard.roi = roi
+                trigger = ItemTrigger(cfg.trigger)
+            if chr(key) in ROI_KEYS:
+                roi = nudge_roi(roi, chr(key))
                 guard.roi = roi
                 trigger = ItemTrigger(cfg.trigger)
             if key == ord("b") and chamber is not None:
@@ -497,6 +502,8 @@ def _run_with_window(pipe, max_items: int | None, ask=None) -> int:
             else:
                 color = _STATE_COLORS[str(trig.state)]
                 state = f"{trig.state}  change {trig.last_change * 100:4.1f}%"
+                if trig.arm_in_view:
+                    state += "  (hand in view - waiting)"
             thick = 6 if time.monotonic() < flash_until else 2  # thick box = photo taken
             p0, p1 = (int(x * w), int(y * h)), (int((x + rw) * w), int((y + rh) * h))
             cv2.rectangle(view, p0, p1, color, thick)
@@ -569,18 +576,41 @@ def cmd_livetest(args) -> int:
     import time
 
     from .capture import DEFAULT_KEYS
-    from .livetest import append_row, format_report, make_row, read_rows, report
+    from .livetest import (
+        append_row,
+        format_report,
+        livetest_files,
+        make_row,
+        read_many,
+        read_rows,
+        report,
+    )
     from .output import StdoutSink
     from .pipeline import build_pipeline
 
     cfg = _cfg(args)
+    folder = cfg.runtime_dir / "livetest"
+    if args.report is not None:
+        paths = [Path(p) for p in args.report] or livetest_files(folder)
+        if not paths:
+            print(f"no live-test files in {folder}")
+            return 1
+        print("files: " + ", ".join(p.name for p in paths))
+        print(format_report(report(read_many(paths))))
+        return 0
+
+    if args.out:
+        out = Path(args.out)
+    elif args.resume and livetest_files(folder):
+        out = livetest_files(folder)[-1]
+    else:
+        out = folder / time.strftime("livetest_%Y%m%d_%H%M%S.csv")
+    answered = len(read_rows(out)) if out.exists() else 0
+    if answered >= args.items:
+        print(f"{out.name} already has {answered} items (--items {args.items})")
+        print(format_report(report(read_rows(out))))
+        return 0
     keys = {ord(DEFAULT_KEYS.get(c, c[0])): c for c in cfg.classes}
-    out = (
-        Path(args.out)
-        if args.out
-        else (cfg.runtime_dir / "livetest" / time.strftime("livetest_%Y%m%d_%H%M%S.csv"))
-    )
-    answered = 0
 
     def ask(view, result) -> bool:
         nonlocal answered
@@ -590,9 +620,12 @@ def cmd_livetest(args) -> int:
         if truth:
             append_row(out, make_row(result, truth))
             answered += 1
+            print(f"answered {answered}/{args.items}")
         return answered < args.items
 
     pipe = build_pipeline(sink=StdoutSink(), cfg=cfg)
+    if answered:
+        print(f"continuing {out.name}: {answered} items done, {args.items - answered} to go")
     print(f"live test: {args.items} items. Drop one item, hands away, answer its true class.")
     try:
         _run_with_window(pipe, None, ask=ask)
@@ -604,7 +637,10 @@ def cmd_livetest(args) -> int:
         print("no items answered")
         return 1
     print(format_report(report(read_rows(out))))
-    print(f"\nrows: {out}\nruntime images of this test: smartbin purge")
+    print(f"\nrows: {out}")
+    if answered < args.items:
+        print(f"stopped at {answered}/{args.items} - continue with: smartbin livetest --resume")
+    print("runtime images of this test: smartbin purge")
     return 0
 
 
@@ -702,8 +738,15 @@ def build_parser() -> argparse.ArgumentParser:
         "livetest", help="live test: drop items, answer the true class, get a report"
     )
     s.add_argument("--camera", type=int)
-    s.add_argument("--items", type=int, default=20)
+    s.add_argument("--items", type=int, default=20, help="items in total (also when resuming)")
     s.add_argument("--out", help="CSV file (default runtime/livetest/livetest_<time>.csv)")
+    s.add_argument("--resume", action="store_true", help="continue the newest test file")
+    s.add_argument(
+        "--report",
+        nargs="*",
+        metavar="CSV",
+        help="no camera: one report of these files (none given = every test file)",
+    )
     s.set_defaults(func=cmd_livetest)
 
     s = sub.add_parser("purge", help="delete all runtime images now (dataset not touched)")

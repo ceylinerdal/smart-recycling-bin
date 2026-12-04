@@ -39,12 +39,14 @@ privacy:
 trigger:
   diff_threshold: 25       # pixel difference (0-255) counted as "changed"
   min_changed_ratio: 0.02  # share of ROI that must change to say "item present"
-  stable_frames: 4         # consecutive similar frames before taking the photo
+  stable_frames: 6         # consecutive similar frames before taking the photo (~0.2 s)
   relearn_frames: 900      # still scene this long after a capture (~30 s) = new background
   background_alpha: 0.05   # how fast the empty background follows slow light changes
   swap_min_change: 0.30    # share of the item's area that must change vs the last capture = new item
   swap_max_similarity: 0.85  # ...and colour histograms must differ (1.0 = same colours)
   min_brightness: 20       # mean grey level (0-255) below this = chamber too dark, frame skipped
+  edge_wait_frames: 45     # no photo while the change touches the ROI border (arm reaching in);
+                           # an item lying on the border is taken after this many frames (~1.5 s)
 
 model:
   path: models/classifier.onnx

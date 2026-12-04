@@ -132,6 +132,7 @@ Run them **inside this folder** (`cd computer_vision` in the team repository): p
 | `smartbin evaluate` | accuracy, per-class report, confusion matrix, list of mistakes |
 | `smartbin export` | ONNX model + metadata, checked against PyTorch |
 | `smartbin livetest --items 20` | live test in the bin: after each result press the true class (`p`/`l`/`m`, `x` skip); prints accuracy, `uncertain` rate, latency and the pass criteria; rows in `runtime/livetest/*.csv` (no images) |
+| `smartbin livetest --resume` / `--report` | continue a stopped test up to `--items` in total / one report of all test files without a camera |
 | `smartbin purge` | delete all runtime images now (`--results` also deletes `results.jsonl`); the dataset is not touched |
 | `smartbin promote <folder>` | make a trained + exported model live; the old live model moves to `models/<its version>/` (go back the same way) |
 | `smartbin classify <photos>` | label still photos, no camera needed; with class folders it shows accuracy per class and which items (capture item number or item folder) were wrong |

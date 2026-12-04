@@ -7,6 +7,9 @@ After every result the window waits for the true class (p / l / m, x = skip the 
 q = stop). Each answer is appended at once to runtime/livetest/livetest_<time>.csv
 (labels and numbers only, no image), so nothing is lost if the program stops.
 
+    smartbin livetest --resume          continue the newest test file up to --items in total
+    smartbin livetest --report [CSV..]  report without a camera (default: every test file)
+
 Pass criteria (week plan): right or `uncertain` >= 90 % (18/20), a metal item never gets a
 confident wrong label, every result under 1 s.
 """
@@ -68,6 +71,16 @@ def append_row(path: Path, row: dict[str, Any]) -> None:
 def read_rows(path: Path) -> list[dict[str, Any]]:
     with path.open(newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
+
+
+def livetest_files(folder: Path) -> list[Path]:
+    """Live-test CSV files in `folder`, oldest first (the name holds the start time)."""
+    return sorted(folder.glob("livetest_*.csv")) if folder.is_dir() else []
+
+
+def read_many(paths: list[Path]) -> list[dict[str, Any]]:
+    """Rows of several test files as one test (a test stopped and started again)."""
+    return [row for p in paths for row in read_rows(p)]
 
 
 def report(rows: list[dict[str, Any]]) -> dict[str, Any]:

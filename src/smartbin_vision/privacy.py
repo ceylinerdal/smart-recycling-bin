@@ -51,6 +51,37 @@ def roi_from_points(
     return (round(x, 3), round(y, 3), round(w, 3), round(h, 3))
 
 
+# Keyboard ROI editing in `preview` (for when a mouse drag does not reach the window):
+# i/k/j/l move up/down/left/right, + / - grow / shrink around the centre.
+ROI_KEYS: dict[str, tuple[float, float, float]] = {
+    "i": (0.0, -1.0, 0.0),
+    "k": (0.0, 1.0, 0.0),
+    "j": (-1.0, 0.0, 0.0),
+    "l": (1.0, 0.0, 0.0),
+    "+": (0.0, 0.0, 1.0),
+    "=": (0.0, 0.0, 1.0),
+    "-": (0.0, 0.0, -1.0),
+}
+
+
+def nudge_roi(
+    roi: tuple[float, float, float, float], key: str, step: float = 0.02, min_size: float = 0.05
+) -> tuple[float, float, float, float]:
+    """Move or resize the ROI by one keyboard step; it always stays inside the frame and at
+    least `min_size` on each side. Unknown keys return the ROI unchanged."""
+    if key not in ROI_KEYS:
+        return roi
+    dx, dy, grow = ROI_KEYS[key]
+    x, y, w, h = roi
+    if grow:
+        nw = min(max(w + 2 * step * grow, min_size), 1.0)
+        nh = min(max(h + 2 * step * grow, min_size), 1.0)
+        x, y, w, h = x - (nw - w) / 2, y - (nh - h) / 2, nw, nh
+    x = min(max(x + dx * step, 0.0), 1.0 - w)
+    y = min(max(y + dy * step, 0.0), 1.0 - h)
+    return (round(x, 3), round(y, 3), round(w, 3), round(h, 3))
+
+
 ASSETS = Path(__file__).with_name("assets")
 YUNET_MODEL = ASSETS / "face_detection_yunet_2023mar.onnx"
 

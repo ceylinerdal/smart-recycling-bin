@@ -9,6 +9,14 @@ State machine on the cropped chamber image:
                  area AND its colours differ (histogram correlation < swap_max_similarity),
                  then still) --> fire again (item swapped without the chamber emptying)
 
+Nothing fires while the change still touches the ROI border (an arm reaching in to drop or
+take an item comes from outside the chamber): the trigger waits until the hand is gone, so
+the photo shows the item alone and the item is counted once. An item so large that it lies
+on the border itself is captured anyway after `edge_wait_frames`.
+
+Change is measured per colour channel (largest of the B, G, R differences), so a coloured
+item on a floor of the same brightness (red cap on a grey floor) is still seen.
+
 `item_box` returns where the item is (pixels that differ from the empty background), so
 the classifier can look at the item instead of the chamber floor around it.
 
@@ -56,10 +64,15 @@ def _colour_hist(img: np.ndarray) -> np.ndarray:
 
 
 def _prep(img: np.ndarray) -> np.ndarray:
-    """Grayscale + small blur so sensor noise does not count as change."""
+    """Small colour image + blur so sensor noise does not count as change."""
     small = cv2.resize(img, (160, 120), interpolation=cv2.INTER_AREA)
-    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY)
-    return cv2.GaussianBlur(gray, (5, 5), 0)
+    return cv2.GaussianBlur(small, (5, 5), 0)
+
+
+def _diff(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Per-pixel change: the largest of the colour channel differences (H x W)."""
+    d = cv2.absdiff(a, b)
+    return d.max(axis=2) if d.ndim == 3 else d
 
 
 class ItemTrigger:
@@ -77,6 +90,8 @@ class ItemTrigger:
         self._swap_count = 0
         self._captured_area = 0.0  # share of ROI the captured item covered
         self._captured_hist: np.ndarray | None = None
+        self._edge_count = 0  # stable frames skipped because the change touches the border
+        self.arm_in_view = False  # last stable frame was skipped for that reason
 
     @property
     def ready(self) -> bool:
@@ -93,13 +108,34 @@ class ItemTrigger:
         self._prev = None
         self._stable_count = 0
         self._still_count = 0
+        self._edge_count = 0
+        self.arm_in_view = False
+
+    def _touches_edge(self, cur: np.ndarray) -> bool:
+        """True if the change reaches the ROI border (an arm / hand coming in from outside)."""
+        if self._background is None:
+            return False
+        mask = (_diff(cur, self._background) > self.cfg.diff_threshold).astype(np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        border = np.concatenate([mask[0], mask[-1], mask[1:-1, 0], mask[1:-1, -1]])
+        return float(border.mean()) >= self.cfg.min_changed_ratio
+
+    def _may_fire(self, cur: np.ndarray) -> bool:
+        """Called when the view is stable enough to capture. False (wait) while an arm is in
+        view, for at most `edge_wait_frames` frames."""
+        if self._edge_count < self.cfg.edge_wait_frames and self._touches_edge(cur):
+            self._edge_count += 1
+            self.arm_in_view = True
+            return False
+        return True
 
     def _capture(self, cur: np.ndarray, chamber: np.ndarray) -> bool:
         self.state = State.WAIT_CLEAR
         self._captured = cur
         self._captured_hist = self._item_hist(chamber)
         self._captured_area = max(self.last_change, self.cfg.min_changed_ratio)
-        self._still_count = self._swap_count = 0
+        self._still_count = self._swap_count = self._edge_count = 0
+        self.arm_in_view = False
         self._prev = cur
         return True
 
@@ -110,7 +146,7 @@ class ItemTrigger:
         background, grown by `margin` on each side; None if nothing stands out."""
         if self._background is None:
             return None
-        diff = cv2.absdiff(_prep(chamber), self._background)
+        diff = _diff(_prep(chamber), self._background)
         mask = (diff > self.cfg.diff_threshold).astype(np.uint8)
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         mask = cv2.dilate(mask, np.ones((5, 5), np.uint8))
@@ -145,7 +181,7 @@ class ItemTrigger:
         return _colour_hist(chamber)
 
     def _changed_ratio(self, a: np.ndarray, b: np.ndarray) -> float:
-        diff = cv2.absdiff(a, b)
+        diff = _diff(a, b)
         return float(np.count_nonzero(diff > self.cfg.diff_threshold)) / diff.size
 
     def update(self, chamber: np.ndarray) -> bool:
@@ -185,7 +221,8 @@ class ItemTrigger:
         if self.state == State.EMPTY:
             if present:
                 self.state = State.MOVING
-                self._stable_count = 0
+                self._stable_count = self._edge_count = 0
+                self.arm_in_view = False
             elif self._background_f is not None:
                 cv2.accumulateWeighted(cur, self._background_f, self.cfg.background_alpha)
                 self._background = cv2.convertScaleAbs(self._background_f)
@@ -195,10 +232,11 @@ class ItemTrigger:
                 self.state = State.EMPTY  # something passed through without stopping
             elif still:
                 self._stable_count += 1
-                if self._stable_count >= self.cfg.stable_frames:
+                if self._stable_count >= self.cfg.stable_frames and self._may_fire(cur):
                     return self._capture(cur, chamber)
             else:
                 self._stable_count = 0
+                self.arm_in_view = False
 
         elif self.state == State.WAIT_CLEAR:
             if not present:
@@ -216,7 +254,7 @@ class ItemTrigger:
                     < self.cfg.swap_max_similarity
                 )
                 self._swap_count = self._swap_count + 1 if swapped and still else 0
-                if self._swap_count >= self.cfg.stable_frames:
+                if self._swap_count >= self.cfg.stable_frames and self._may_fire(cur):
                     log.info("a different item replaced the last one - capturing it")
                     return self._capture(cur, chamber)
                 self._still_count = self._still_count + 1 if still else 0

@@ -74,12 +74,13 @@ class PrivacyConfig:
 class TriggerConfig:
     diff_threshold: int = 25
     min_changed_ratio: float = 0.02
-    stable_frames: int = 4
+    stable_frames: int = 6
     relearn_frames: int = 900
     background_alpha: float = 0.05
     swap_min_change: float = 0.3
     swap_max_similarity: float = 0.85
     min_brightness: float = 20.0
+    edge_wait_frames: int = 45
 
 
 @dataclass(frozen=True)

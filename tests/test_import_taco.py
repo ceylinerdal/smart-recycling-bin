@@ -61,6 +61,7 @@ def test_convert_skips_odbl_other_classes_tiny_boxes_and_rotated_photos(tmp_path
     ]
     assert stats["skipped"] == {"odbl photo": 1, "too small": 1, "size mismatch": 1}
     crop = cv2.imread(str(out / "metal" / "batch_1_c" / "batch_1_c_a103.jpg"))
+    assert crop is not None
     assert crop.shape[0] == crop.shape[1]
 
 

@@ -31,3 +31,6 @@ configs/local.yaml
 dist/
 build/
 models/compare/
+
+# Personal Claude notes (developer environment, plan, log) - never pushed
+CLAUDE.local.md
