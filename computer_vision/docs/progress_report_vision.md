@@ -1,7 +1,8 @@
 # Progress report — Vision & classification subsystem (draft)
 
-P02 Smart Recycling Bin · XXX497 Engineering Design · status 4 Dec 2026.
-Numbers marked *(live test)* are updated after the 20-item mock-bin test.
+P02 Smart Recycling Bin · XXX497 Engineering Design · status 6 Dec 2026.
+Numbers marked *(live test)* come from the mock-bin test: 11 of the planned 20 items (not
+enough test items at hand); to be finished with real waste items.
 
 ## 1. Role and targets
 
@@ -12,7 +13,7 @@ output is a small JSON message per item; images never leave the subsystem.
 
 | Target (Part II report) | Value | Status |
 |---|---|---|
-| Accuracy on our own test items | ≥ 90 % | public test split 95.5 % top-1; mock-bin live 9/10 right or `uncertain` (10 of 20 items) |
+| Accuracy on our own test items | ≥ 90 % | public test split 95.5 % top-1; mock-bin live 10/11 right or `uncertain` (11 of 20 items) |
 | Time per item | < 1 s | ~20 ms median, 143 ms max (live, MacBook M4 CPU) |
 | Metal never confidently wrong | 0 | 0 so far (live) |
 | No personal data processed | KVKK 6698 | ROI + face guard + retention, see §7 |
@@ -36,7 +37,7 @@ output is a small JSON message per item; images never leave the subsystem.
 - **Item crop:** the classifier sees only the box around the pixels that differ from the empty
   floor — this removed the "plain background → paper" error (§6).
 - **Classifier:** MobileNetV3-Large (ImageNet pre-trained, fine-tuned), exported to ONNX and run
-  with ONNX Runtime (no PyTorch at run time, Raspberry Pi compatible). Test-time augmentation:
+  with ONNX Runtime (no PyTorch at run time; runs on the laptop CPU). Test-time augmentation:
   the crop is classified 4 ways (original, mirror, 90°, 270°) and the probabilities averaged.
 - **Decision:** top class if its probability is above its threshold (0.70; paper 0.80,
   plastic 0.90), otherwise up to 2 retakes, then `uncertain`.
@@ -103,10 +104,15 @@ default rule instead of opening a wrong gate.
 **Speed:** ONNX model 5 ms per image on CPU (MacBook M4), ~20 ms with TTA; whole pipeline
 per item 15–143 ms in the live test (target < 1 s).
 
-**Mock-bin live test** *(live test, 10 of 20 items so far)*: right 5, `uncertain` 4, wrong 1
-→ **9/10 right or `uncertain` (90 %)**; the one mistake was a plastic item → paper 0.86 (sent to
-the paper bin, no wrong gate opened). Metal never confidently wrong; latency median 22 ms,
-max 143 ms. All three pass criteria are met so far.
+**Mock-bin live test** *(live test, 11 of 20 items: 7 plastic, 2 paper, 2 metal)*: right 6,
+`uncertain` 4, wrong 1 → **10/11 right or `uncertain` (90.9 %)**; the one mistake was a plastic
+item → paper 0.86 (sent to the paper bin, no wrong gate opened). Metal never confidently wrong,
+no non-plastic item labelled `plastic`; latency median 20 ms, max 143 ms. Pass: safe rate
+≥ 90 %, no confident wrong metal, latency < 1 s. **Not met: `uncertain` rate 36 %** (target
+≤ 25 %): one plastic item scored 0.89, just under the plastic threshold 0.90, and one metal and
+one paper item had the wrong top class at low confidence (0.65 paper, 0.53 plastic), so the
+threshold correctly held them back. Caveats: 11 items is a small sample (metal and paper 2
+each); the test should be finished with ~9 more items, mostly paper and metal.
 
 ## 6. Problems found and how they were solved
 
@@ -143,6 +149,11 @@ model never saw masked items and live masks are imperfect).
 - Vision code is in the team repository as `computer_vision/`.
 - Known weaknesses: a confident metal → plastic still happens on the test split (6 / 1,302)
   — this is the only mistake that opens a wrong gate on vision alone; thin/clear plastics can
-  look like paper. Planned: complete the 20-item mock-bin test, a fixed top-down USB webcam
+  look like paper. Analysis (val + test, 7 cases, all TACO outdoor litter, plastic
+  0.91–0.98): 2–3 are mislabelled or unrecognisable crops, the rest crushed or blurred cans.
+  A stricter plastic threshold is no fix (0.95 removes 5 of 7 but sorts only 40 % of plastics
+  instead of 72 %), so the safeguard is the backend rule "metal sensor always wins".
+- Computing platform (decided): the laptop runs vision; no Raspberry Pi — the laptop has a wide
+  margin on the 1 s target and a Pi adds cost and risk (`docs/compute_platform.md`). Planned: complete the 20-item mock-bin test, a fixed top-down USB webcam
   (`docs/webcam.md`; a front-facing laptop camera also sees people leaning over the bin, which pauses sorting),
   more bin photos of the items that fail.
