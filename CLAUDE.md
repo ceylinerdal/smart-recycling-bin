@@ -39,7 +39,7 @@ camera ─► FaceGuard ─► crop_roi ─► ItemTrigger ─► classifier (ON
   non-ASCII paths (Windows). `training/` = prepare, data, models, train, evaluate, export.
 - Training: PyTorch, transfer learning (MobileNetV3-Large default; small / EfficientNet-B0
   optional), 2 phases (frozen backbone warm-up, then fine-tune), class-weighted loss,
-  early stopping. Inference: **ONNX Runtime** (no torch at run time; Raspberry Pi ready).
+  early stopping. Inference: **ONNX Runtime** (no torch at run time). Runs on the **laptop** — no Raspberry Pi (decided 5 Dec).
 - Preprocessing constants live in `preprocess.py` and are shared by training and inference.
 - Settings: package `default.yaml` → `configs/local.yaml` (per machine, git-ignored) → `--config`.
 
@@ -83,7 +83,7 @@ back to the metal sensor / default rule. Transport: `CallbackSink` (same process
 | 5 | Part II report: vision targets (≥90 % accuracy on own test set, < 1 s per item) |
 | 6 | Literature review: waste datasets & vision sorting projects |
 | 7 | Laptop–microcontroller interface: vision output format |
-| 8 | **Demo:** webcam photographs items inside the bin; Raspberry Pi vs laptop decision |
+| 8 | **Demo:** webcam photographs items inside the bin (laptop; no Raspberry Pi — decided) |
 | 9 | **Demo:** classifier running live on the laptop, results to backend |
 | 10–11 | Full system tests, final report |
 | 12–13 | Jury (everyone must explain the whole system) |

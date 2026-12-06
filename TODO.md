@@ -107,8 +107,8 @@ Draft: `docs/progress_report_vision.md` (I4 live-test line to update after the 2
 ## Sun 6 Dec — handover
 - [ ] K1. Final numbers in the CLAUDE.md progress log and status table.
 - [ ] K2. Data (`data/raw/own`) + models to the team Drive.
-- [ ] K3. Handover note for 7–13 Dec: how to run, known problems, who to ask, what is next.
-- [ ] K4. Test metrics list to Eren & Zeynep (accuracy per class, `uncertain` rate, latency).
+- [x] K3. (`docs/handover.md`) Handover note for 7–13 Dec: how to run, known problems, who to ask, what is next.
+- [x] K4. (`docs/test_plan_vision.md`, send it) Test metrics list to Eren & Zeynep (accuracy per class, `uncertain` rate, latency).
 
 ## 7–13 Dec (away, light)
 - [ ] L1. Collect more real waste items (caps, cans, mixed paper).
