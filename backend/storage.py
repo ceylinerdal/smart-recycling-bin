@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+import csv
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+class Storage:
+    def __init__(self, db_path: str | Path = "backend/data/smartbin.db") -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
+        self.conn.row_factory = sqlite3.Row
+        self._init_tables()
+
+    def _init_tables(self) -> None:
+        with self.conn:
+            self.conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS sorts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    item_id INTEGER,
+                    vision_label TEXT,
+                    confidence REAL,
+                    probs_json TEXT,
+                    retakes INTEGER,
+                    latency_ms REAL,
+                    model_version TEXT,
+                    metal_detected INTEGER NOT NULL,
+                    final_bin TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    mismatch INTEGER NOT NULL,
+                    true_label TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS fill_levels (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    timestamp TEXT NOT NULL,
+                    metal_pct INTEGER NOT NULL,
+                    plastic_pct INTEGER NOT NULL,
+                    paper_pct INTEGER NOT NULL
+                );
+                """
+            )
+
+    def log_sort(
+        self,
+        *,
+        item_id: int | None,
+        vision_label: str | None,
+        confidence: float | None,
+        probs: dict[str, float] | None,
+        retakes: int | None,
+        latency_ms: float | None,
+        model_version: str | None,
+        metal_detected: bool,
+        final_bin: str,
+        reason: str,
+        mismatch: bool,
+        timestamp: str | None = None,
+        true_label: str | None = None,
+    ) -> int:
+        ts = timestamp or datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        with self.conn:
+            cur = self.conn.execute(
+                """
+                INSERT INTO sorts (
+                    timestamp, item_id, vision_label, confidence, probs_json,
+                    retakes, latency_ms, model_version, metal_detected,
+                    final_bin, reason, mismatch, true_label
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    ts,
+                    item_id,
+                    vision_label,
+                    confidence,
+                    json.dumps(probs) if probs is not None else None,
+                    retakes,
+                    latency_ms,
+                    model_version,
+                    int(metal_detected),
+                    final_bin,
+                    reason,
+                    int(mismatch),
+                    true_label,
+                ),
+            )
+            return int(cur.lastrowid)
+
+    def update_true_label(self, sort_id: int, true_label: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "UPDATE sorts SET true_label = ? WHERE id = ?",
+                (true_label, sort_id),
+            )
+
+    def log_fill_level(
+        self, metal_pct: int, plastic_pct: int, paper_pct: int, timestamp: str | None = None
+    ) -> int:
+        ts = timestamp or datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        with self.conn:
+            cur = self.conn.execute(
+                """
+                INSERT INTO fill_levels (timestamp, metal_pct, plastic_pct, paper_pct)
+                VALUES (?, ?, ?, ?)
+                """,
+                (ts, metal_pct, plastic_pct, paper_pct),
+            )
+            return int(cur.lastrowid)
+
+    def compute_metrics(self) -> dict[str, Any]:
+        rows = self.conn.execute("SELECT * FROM sorts").fetchall()
+        total = len(rows)
+        labeled = [r for r in rows if r["true_label"] is not None]
+        correct = sum(1 for r in labeled if r["final_bin"] == r["true_label"])
+        wrong_gate = sum(
+            1
+            for r in labeled
+            if r["final_bin"] != r["true_label"] and r["final_bin"] in ("metal", "plastic")
+        )
+        mismatches = sum(1 for r in rows if r["mismatch"] == 1)
+        sensor_only = sum(1 for r in rows if r["metal_detected"] == 1 and r["vision_label"] != "metal")
+        vision_and_sensor = sum(
+            1 for r in rows if r["metal_detected"] == 1 and r["vision_label"] == "metal"
+        )
+        return {
+            "total_sorts": total,
+            "labeled_sorts": len(labeled),
+            "accuracy": (correct / len(labeled)) if labeled else 0.0,
+            "wrong_gate_rate": (wrong_gate / len(labeled)) if labeled else 0.0,
+            "vision_metal_without_sensor": mismatches,
+            "sensor_metal_override": sensor_only,
+            "sensor_and_vision_metal_agree": vision_and_sensor,
+        }
+
+    def export_sorts_csv(self, output_path: str | Path) -> Path:
+        out = Path(output_path)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        rows = self.conn.execute("SELECT * FROM sorts ORDER BY id ASC").fetchall()
+        headers = [
+            "id",
+            "timestamp",
+            "item_id",
+            "vision_label",
+            "confidence",
+            "probs_json",
+            "retakes",
+            "latency_ms",
+            "model_version",
+            "metal_detected",
+            "final_bin",
+            "reason",
+            "mismatch",
+            "true_label",
+        ]
+        with out.open("w", newline="", encoding="utf-8") as f:
+            writer = csv.writer(f)
+            writer.writerow(headers)
+            for r in rows:
+                writer.writerow([r[h] for h in headers])
+        return out
+
+    def close(self) -> None:
+        self.conn.close()

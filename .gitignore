@@ -7,3 +7,7 @@ venv/
 
 # OS / editors
 .DS_Store
+
+# Backend
+backend/data/
+backend/logs/
