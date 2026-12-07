@@ -14,3 +14,6 @@ class BackendConfig:
     reconnect_delay_seconds: float = 2.0
     fill_median_window: int = 3
     sensor_metal_cooldown_seconds: float = 2.0
+    # A SENSOR,METAL this soon after the backend stopped waiting still belongs
+    # to that item (it slid slowly); it updates the item instead of adding one.
+    late_metal_window_seconds: float = 2.0

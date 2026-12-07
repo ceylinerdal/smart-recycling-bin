@@ -40,6 +40,7 @@ class ArduinoLink:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
         self._metal_event = threading.Event()
+        self._last_metal_ts = float("-inf")
         self._thread: threading.Thread | None = None
 
         self._metal_history: deque[int] = deque(maxlen=median_window)
@@ -97,6 +98,7 @@ class ArduinoLink:
             return
 
         if parts[0] == "SENSOR" and len(parts) >= 2 and parts[1] == "METAL":
+            self._last_metal_ts = time.monotonic()
             self._metal_event.set()
             if self.on_metal_event is not None:
                 self.on_metal_event()
@@ -122,9 +124,17 @@ class ArduinoLink:
             if self.on_fill_update is not None:
                 self.on_fill_update(*self._fill_levels)
 
-    def wait_for_metal(self, timeout: float) -> bool:
-        detected = self._metal_event.wait(timeout=timeout)
+    def wait_for_metal(self, timeout: float, grace: float = 0.3) -> bool:
+        # A SENSOR,METAL from the last `grace` seconds still belongs to this
+        # item; anything older is a previous item's and must not send this
+        # one to the metal bin.
+        if time.monotonic() - self._last_metal_ts <= grace:
+            detected = True
+        else:
+            self._metal_event.clear()
+            detected = self._metal_event.wait(timeout=timeout)
         self._metal_event.clear()
+        self._last_metal_ts = float("-inf")  # one signal = one item
         return detected
 
     def send_command(self, cmd: str | None) -> None:

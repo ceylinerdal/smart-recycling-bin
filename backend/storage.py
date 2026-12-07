@@ -99,6 +99,20 @@ class Storage:
                 (true_label, sort_id),
             )
 
+    def mark_late_metal(self, sort_id: int) -> None:
+        """The metal sensor fired after the backend stopped waiting: the metal
+        gate opened on its own, so this item went to the metal bin."""
+        with self.conn:
+            self.conn.execute(
+                """
+                UPDATE sorts
+                SET metal_detected = 1, final_bin = 'metal',
+                    reason = 'sensor_metal_late', mismatch = 0
+                WHERE id = ?
+                """,
+                (sort_id,),
+            )
+
     def log_fill_level(
         self, metal_pct: int, plastic_pct: int, paper_pct: int, timestamp: str | None = None
     ) -> int:

@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import importlib
 import logging
+import queue
 import threading
 import time
 from pathlib import Path
@@ -48,10 +49,16 @@ class SmartBinController:
         self._processing_lock = threading.Lock()
         self._vision_active = threading.Event()
         self._last_metal_log_ts = 0.0
+        # (sort_id, time the backend stopped waiting) of the last non-metal sort
+        self._last_non_metal_sort: tuple[int, float] | None = None
+        # Test-mode labels are asked on their own thread, never on the serial thread.
+        self._label_queue: queue.Queue[int] = queue.Queue()
+        if test_mode:
+            threading.Thread(target=self._label_loop, daemon=True).start()
 
     def handle_vision_result(self, result) -> None:
+        self._vision_active.set()  # before the lock, so a metal signal now is not "unsolicited"
         with self._processing_lock:
-            self._vision_active.set()
             try:
                 metal_detected = self.arduino.wait_for_metal(self.config.sensor_wait_seconds)
                 decision = decide(vision_label=result.label, metal_detected=metal_detected)
@@ -73,6 +80,9 @@ class SmartBinController:
                     timestamp=result.timestamp,
                 )
                 self.storage.log_fill_level(m_pct, p_pct, k_pct)
+                self._last_non_metal_sort = (
+                    None if metal_detected else (sort_id, time.monotonic())
+                )
 
                 self.logger.info(
                     "item=%s vision=%s(%.2f) metal=%s bin=%s mismatch=%s fill=(%d,%d,%d)",
@@ -88,7 +98,7 @@ class SmartBinController:
                 )
 
                 if self.test_mode:
-                    self._prompt_true_label(sort_id)
+                    self._label_queue.put(sort_id)
             finally:
                 self._vision_active.clear()
 
@@ -101,6 +111,19 @@ class SmartBinController:
         self._last_metal_log_ts = now
 
         with self._processing_lock:
+            last = self._last_non_metal_sort
+            if last is not None and now - last[1] <= self.config.late_metal_window_seconds:
+                # The item the camera just saw slid past the sensor after we stopped
+                # waiting. The metal gate opened on its own: fix that row, add none.
+                self._last_non_metal_sort = None
+                self.storage.mark_late_metal(last[0])
+                self.logger.warning(
+                    "late metal signal: sort_id=%d moved to metal bin "
+                    "(raise sensor_wait_seconds if this happens often)",
+                    last[0],
+                )
+                return
+
             decision = decide(vision_label=None, metal_detected=True)
             m_pct, p_pct, k_pct = self.arduino.get_fill_levels(last_bin=decision.final_bin)
             sort_id = self.storage.log_sort(
@@ -120,13 +143,23 @@ class SmartBinController:
             self.logger.info("metal_sensor_only sort_id=%d bin=%s", sort_id, decision.final_bin)
 
             if self.test_mode:
-                self._prompt_true_label(sort_id)
+                self._label_queue.put(sort_id)
 
     def handle_fill_update(self, metal_pct: int, plastic_pct: int, paper_pct: int) -> None:
         self.storage.log_fill_level(metal_pct, plastic_pct, paper_pct)
 
+    def _label_loop(self) -> None:
+        while True:
+            sort_id = self._label_queue.get()
+            try:
+                self._prompt_true_label(sort_id)
+            except EOFError:
+                return
+
     def _prompt_true_label(self, sort_id: int) -> None:
-        raw = input("True label [p=paper, l=plastic, m=metal, x=skip]: ").strip().lower()
+        raw = input(
+            f"Sort #{sort_id} true label [p=paper, l=plastic, m=metal, x=skip]: "
+        ).strip().lower()
         if raw in LABEL_SHORTCUTS:
             self.storage.update_true_label(sort_id, LABEL_SHORTCUTS[raw])
 
