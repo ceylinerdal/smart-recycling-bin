@@ -10,6 +10,7 @@ Her yapım-planı adımı gerçek donanımda denendikçe buraya işlenir.
 | 2026-12-08 | 2 | HC-SR04 #1 (metal bin) | Vcc→5V, Gnd→GND, Trig→D4, Echo→D5 | OK. Free: ~299 cm, hand at ~10 cm: 6.4–9.1 cm |
 | 2026-12-08 | 2 | HC-SR04 #2 (plastic bin) | same cables, Trig→D6, Echo→D7 | OK. Room object: 57 cm, hand: 7.0–8.3 cm |
 | 2026-12-08 | 2 | HC-SR04 #3 (paper bin) | same cables, Trig→D11, Echo→D12 | OK. Hand: 8.8–10.8 cm |
+| 2026-12-08 | 6–7 (partial) | `smartbin.ino` + backend serial class | HC-SR04 #3 on D11/D12 only, buzzer unpowered, no servos | OK. `tools/backend_link_check.py` with the backend's `ArduinoLink`: `READY`, `DOLULUK,0,0,90` every 2 s (hand at ~10 cm → 90 %), `K`→`OK,K`, `P`→`OK,P`, no false `SENSOR,METAL` with D2 floating. Protocol matches the backend. |
 
 Notes / Notlar
 

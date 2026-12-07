@@ -61,6 +61,11 @@ komut kuyruğa alınır ve kapak kapanınca çalışır; iki kapak hiçbir zaman
 python firmware\tools\serial_console.py COM3
 ```
 `P`, `K` ya da `M` + Enter yazın; `READY`, `DOLULUK,...` ve `SENSOR,METAL` satırlarını izleyin.
+Ya da backend'in kendi seri sınıfı (`backend/arduino_link.py`, değiştirilmeden) kartla konuşsun,
+kamera ve model gerekmez:
+```powershell
+python firmware	oolsackend_link_check.py COM3
+```
 Sonra tüm zincir (kamera → sınıflandırıcı → backend → Arduino):
 ```powershell
 python -m backend.main --port COM3

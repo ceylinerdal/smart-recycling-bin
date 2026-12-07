@@ -61,6 +61,11 @@ Close the IDE Serial Monitor first (one program per port).
 python firmware\tools\serial_console.py COM3
 ```
 Type `P`, `K` or `M` + Enter; watch `READY`, `DOLULUK,...` and `SENSOR,METAL` arrive.
+Or let the backend's own serial class (`backend/arduino_link.py`, unchanged) talk to the board,
+no camera or model needed:
+```powershell
+python firmware	oolsackend_link_check.py COM3
+```
 Then the whole chain (camera → classifier → backend → Arduino):
 ```powershell
 python -m backend.main --port COM3
