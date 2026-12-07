@@ -19,7 +19,7 @@
 #include <Servo.h>
 
 // ---------------- pins (D0/D1 stay free: USB serial) ----------------
-const uint8_t METAL_PIN = 2;          // LJ12A3 black wire via diode, INPUT_PULLUP, LOW = metal
+const uint8_t METAL_PIN = 2;          // LJ12A3 black wire via diode, INPUT_PULLUP, LOW = metal (INT0)
 const uint8_t BUZZER_PIN = 8;         // active buzzer module
 const uint8_t SERVO_METAL_PIN = 9;    // servo 1, metal lid
 const uint8_t SERVO_PLASTIC_PIN = 10; // servo 2, plastic lid
@@ -47,7 +47,7 @@ unsigned long gateCloseAt = 0;
 unsigned long beepOffAt = 0;
 unsigned long nextFillAt = 0;
 unsigned long metalIgnoreUntil = 0;
-bool lastMetal = false;
+volatile bool metalSeen = false;    // set by the D2 interrupt, cleared by pollMetal()
 char pendingCmd = 0;                // command received while a gate was busy
 
 void buzzer(bool on) {
@@ -123,10 +123,17 @@ void pollSerial() {
   }
 }
 
+// Falling edge on D2 = metal arrived. An interrupt so the edge is not lost while
+// sendFill() blocks in pulseIn()/delay() (up to ~270 ms every FILL_PERIOD_MS).
+void onMetalEdge() {
+  metalSeen = true;
+}
+
 void pollMetal() {
-  bool metal = (digitalRead(METAL_PIN) == LOW);
-  bool rising = metal && !lastMetal;
-  lastMetal = metal;
+  noInterrupts();
+  bool rising = metalSeen;
+  metalSeen = false;
+  interrupts();
   if (!rising || millis() < metalIgnoreUntil) return;
   metalIgnoreUntil = millis() + METAL_COOLDOWN_MS;
   Serial.println(F("SENSOR,METAL"));
@@ -152,7 +159,7 @@ void setup() {
   plasticServo.attach(SERVO_PLASTIC_PIN);
   metalServo.write(GATE_CLOSED_DEG);
   plasticServo.write(GATE_CLOSED_DEG);
-  lastMetal = (digitalRead(METAL_PIN) == LOW);
+  attachInterrupt(digitalPinToInterrupt(METAL_PIN), onMetalEdge, FALLING);
   nextFillAt = millis() + FILL_PERIOD_MS;
   Serial.println(F("READY"));
 }
