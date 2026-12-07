@@ -1,0 +1,26 @@
+# Bench test log / Masa testi günlüğü
+
+Each build-plan step is logged here once it has been tried on the real hardware.
+Her yapım-planı adımı gerçek donanımda denendikçe buraya işlenir.
+
+| Date | Step | Part | Wiring | Result |
+|---|---|---|---|---|
+| 2026-12-07 | 0 | Arduino Uno R3 (CH340) | USB, COM3 | Blink / fast blink OK, upload works with the IDE's arduino-cli |
+| 2026-12-07 | 1 | MH-FMD buzzer module | VCC→5V, GND→GND, I/O→D8 | OK. Module is a **passive** buzzer behind a low-level-trigger transistor; plain HIGH/LOW gives only a click, `tone(8, 2000)` gives a loud beep. `01_buzzer` and `smartbin` switched to `tone()`. |
+| 2026-12-08 | 2 | HC-SR04 #1 (metal bin) | Vcc→5V, Gnd→GND, Trig→D4, Echo→D5 | OK. Free: ~299 cm, hand at ~10 cm: 6.4–9.1 cm |
+| 2026-12-08 | 2 | HC-SR04 #2 (plastic bin) | same cables, Trig→D6, Echo→D7 | OK. Room object: 57 cm, hand: 7.0–8.3 cm |
+| 2026-12-08 | 2 | HC-SR04 #3 (paper bin) | same cables, Trig→D11, Echo→D12 | OK. Hand: 8.8–10.8 cm |
+
+Notes / Notlar
+
+- The Uno has a single 5V pin, so the sensors were tested one at a time with the buzzer's VCC unplugged.
+  A breadboard (830 holes) and male-male jumpers are needed before more than one 5 V part can be wired at once.
+  Uno'da tek 5V pini var; sensörler buzzerın VCC'si çıkarılarak tek tek denendi. Birden fazla 5 V parçayı aynı
+  anda bağlamak için breadboard (830 delik) ve erkek-erkek jumper gerekiyor.
+- Readings wobble by 1–2 cm; the firmware converts to percent and takes a 3-sample median, so this is fine.
+  Okumalar 1–2 cm oynuyor; yazılım yüzdeye çevirip 3'lü medyan aldığı için sorun değil.
+- `EMPTY_CM` / `FULL_CM` in `smartbin.ino` are still the defaults (30 / 5 cm); measure them on the real bins.
+  `smartbin.ino` içindeki `EMPTY_CM` / `FULL_CM` hâlâ varsayılan (30 / 5 cm); gerçek kutularda ölçülecek.
+
+Next / Sırada: step 3 power (12 V adapter + LM2596 set to 5.0 V with a multimeter before anything is connected),
+step 4 MG996R servos on D9 / D10, step 5 LJ12A3 metal sensor via diode on D2.

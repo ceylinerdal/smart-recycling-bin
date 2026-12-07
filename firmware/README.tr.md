@@ -20,6 +20,8 @@ Bu sırayla, breadboard'da, her seferinde tek parça ekleyerek ilerleyin. Bir pa
 sonraki bağlanmaz. Sonra `smartbin/smartbin.ino` dosyasını açın, `tuning` altındaki sabitleri
 doldurun (kapak açıları adım 3'ten, `EMPTY_CM` / `FULL_CM` adım 2'den) ve yükleyin.
 
+Gerçek donanımda şimdiye kadar denenenler: [TEST_LOG.md](TEST_LOG.md).
+
 ## Yükleme
 
 1. Arduino IDE 2 (kurulu). Kart: **Tools → Board → Arduino Uno**. Port: **Tools → Port**

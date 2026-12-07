@@ -20,6 +20,8 @@ Do them in this order, one part at a time, on the breadboard. Each one must work
 the next part is wired. Then open `smartbin/smartbin.ino`, fill in the constants under
 `tuning` (gate angles from step 3, `EMPTY_CM` / `FULL_CM` from step 2) and upload it.
 
+What has been tried on the real hardware so far: [TEST_LOG.md](TEST_LOG.md).
+
 ## Upload
 
 1. Arduino IDE 2 (installed). Board: **Tools → Board → Arduino Uno**. Port: **Tools → Port**
