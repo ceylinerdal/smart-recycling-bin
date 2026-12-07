@@ -44,6 +44,9 @@ trigger:
   background_alpha: 0.05   # how fast the empty background follows slow light changes
   swap_min_change: 0.30    # share of the item's area that must change vs the last capture = new item
   swap_max_similarity: 0.85  # ...and colour histograms must differ (1.0 = same colours)
+  swap_hold_frames: 90     # no swap capture this long after a capture (~3 s at 30 fps): the
+                           # gate opens under the item (firmware GATE_OPEN_MS 1500, + one queued
+                           # gate) and the open lid must not count as a second item
   min_brightness: 20       # mean grey level (0-255) below this = chamber too dark, frame skipped
   edge_wait_frames: 45     # no photo while the change touches the ROI border (arm reaching in);
                            # an item lying on the border is taken after this many frames (~1.5 s)

@@ -133,6 +133,7 @@ each); the test should be finished with ~9 more items, mostly paper and metal.
 |---|---|---|---|
 | Blue aluminium can → "paper 0.97" | model used the light plain background as a paper clue | classify only the item crop; train with items shrunk onto plain surfaces | metal on white wall 53.6 → 92.8 % |
 | Hand or room in view → "paper" | no hands in training data | busy-background + synthetic-finger augmentation; paper threshold 0.80 | hand-only confident 93/200 → 11/200 |
+| Gate opening counted as a 2nd item (found by simulation against the firmware, 7 Dec) | after a decision the gate opens under the item for 1.5 s; the open lid looks like a different item to the swap rule | no swap capture for `trigger.swap_hold_frames` (90 ≈ 3 s) after a capture | 1 item → 2 messages before, 1 after (test) |
 | Cans called "plastic" | few clean drink cans in data | Drinking Waste data set | cans 75 → 99 % |
 | Bottle caps wrong | no caps in data | TACO caps/lids, then all TACO plastics | TACO plastics 30 → 63 % right (live rule) |
 | Empty floor → confident "plastic" | side effect of new plastic data | plastic threshold 0.85 → 0.90 | empty floors 0/200 confident |
