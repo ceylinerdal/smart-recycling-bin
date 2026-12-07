@@ -10,7 +10,7 @@ gideceğine laptop (`backend/`) karar verir. Kablolama, güç kuralları ve pin 
 
 | Klasör | Plandaki adım | Ne test eder |
 |---|---|---|
-| `01_buzzer/` | 1 | D8'deki buzzer saniyede bir bip yapar |
+| `01_buzzer/` | 1 | D8'deki buzzer saniyede bir bip yapar (MH-FMD modülü **pasif** buzzer, `tone()` ile sürülüyor) |
 | `02_ultrasonic/` | 2 | üç HC-SR04 cm yazar; boş kutu mesafesini not alın |
 | `03_servo/` | 4 | bir MG996R gidip gelir; açı yazarak kapalı / açık açılarını bulun |
 | `04_metal_sensor/` | 5 | D2'deki (diyotlu) LJ12A3 `METAL` / `clear` yazar |

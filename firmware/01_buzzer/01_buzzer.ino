@@ -1,14 +1,20 @@
-// Step 1 - active buzzer module (the simplest output).
-// Wiring: VCC -> Arduino 5V, GND -> GND, I/O (S) -> D8.
-// Expected: one short beep per second.
-// If it beeps continuously and goes quiet on HIGH, your module is "active LOW":
-// set BUZZER_ACTIVE_HIGH to false.
+// Step 1 - buzzer module MH-FMD on D8 (the simplest output).
+// Wiring: VCC -> Arduino 5V, GND -> GND, I/O -> D8.
+// This module turned out to be a PASSIVE buzzer: a plain HIGH/LOW only gives a click
+// at each edge, so the pin is driven with a square wave via tone(). The module's
+// transistor is "low level trigger", so the pin is parked HIGH (= off) between beeps.
+// Expected: one short 2 kHz beep per second.
 
 const uint8_t BUZZER_PIN = 8;
-const bool BUZZER_ACTIVE_HIGH = true;
+const unsigned int BEEP_HZ = 2000;
 
 void buzzer(bool on) {
-  digitalWrite(BUZZER_PIN, (on == BUZZER_ACTIVE_HIGH) ? HIGH : LOW);
+  if (on) {
+    tone(BUZZER_PIN, BEEP_HZ);
+  } else {
+    noTone(BUZZER_PIN);
+    digitalWrite(BUZZER_PIN, HIGH);  // transistor off, no DC through the coil
+  }
 }
 
 void setup() {

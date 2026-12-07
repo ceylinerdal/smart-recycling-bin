@@ -10,7 +10,7 @@ the build plan *"Akıllı Geri Dönüşüm Kutusu — Elektronik Yapım Planı"*
 
 | Folder | Build-plan step | What it checks |
 |---|---|---|
-| `01_buzzer/` | 1 | buzzer on D8 beeps once a second |
+| `01_buzzer/` | 1 | buzzer on D8 beeps once a second (the MH-FMD module is a **passive** buzzer, driven with `tone()`) |
 | `02_ultrasonic/` | 2 | the three HC-SR04 print cm; note the empty-bin distance |
 | `03_servo/` | 4 | one MG996R sweeps; type an angle to find the closed / open angles |
 | `04_metal_sensor/` | 5 | LJ12A3 via diode on D2 prints `METAL` / `clear` |

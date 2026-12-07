@@ -20,7 +20,7 @@
 
 // ---------------- pins (D0/D1 stay free: USB serial) ----------------
 const uint8_t METAL_PIN = 2;          // LJ12A3 black wire via diode, INPUT_PULLUP, LOW = metal (INT0)
-const uint8_t BUZZER_PIN = 8;         // active buzzer module
+const uint8_t BUZZER_PIN = 8;         // MH-FMD buzzer module (passive, low-level trigger)
 const uint8_t SERVO_METAL_PIN = 9;    // servo 1, metal lid
 const uint8_t SERVO_PLASTIC_PIN = 10; // servo 2, plastic lid
 const uint8_t TRIG_PIN[3] = {4, 6, 11};  // HC-SR04: metal, plastic, paper bin
@@ -33,7 +33,7 @@ const unsigned long GATE_OPEN_MS = 1500;      // how long a gate stays open
 const unsigned long BEEP_MS = 100;
 const unsigned long FILL_PERIOD_MS = 2000;    // DOLULUK interval
 const unsigned long METAL_COOLDOWN_MS = 1500; // one item = one SENSOR,METAL
-const bool BUZZER_ACTIVE_HIGH = true;         // false if the module beeps on LOW
+const unsigned int BEEP_HZ = 2000;            // MH-FMD is a passive buzzer: needs a square wave
 
 // Fill calibration in cm from the sensor (02_ultrasonic): distance to the empty bin
 // floor = 0 %, distance at which the bin counts as full = 100 %. One value per bin.
@@ -51,7 +51,12 @@ volatile bool metalSeen = false;    // set by the D2 interrupt, cleared by pollM
 char pendingCmd = 0;                // command received while a gate was busy
 
 void buzzer(bool on) {
-  digitalWrite(BUZZER_PIN, (on == BUZZER_ACTIVE_HIGH) ? HIGH : LOW);
+  if (on) {
+    tone(BUZZER_PIN, BEEP_HZ);  // Timer2; Servo uses Timer1, so no conflict
+  } else {
+    noTone(BUZZER_PIN);
+    digitalWrite(BUZZER_PIN, HIGH);  // transistor off, no DC through the coil
+  }
 }
 
 void beep() {
