@@ -1,10 +1,11 @@
 """OpenCVCamera with a fake cv2.VideoCapture: reconnect after a lost frame."""
 
+import cv2
 import numpy as np
 import pytest
 
 from smartbin_vision import camera as camera_mod
-from smartbin_vision.camera import OpenCVCamera
+from smartbin_vision.camera import FolderCamera, OpenCVCamera
 from smartbin_vision.config import CameraConfig
 
 
@@ -152,3 +153,11 @@ def test_describe_cameras_reports_sizes(monkeypatch):
     monkeypatch.setattr(camera_mod.cv2, "VideoCapture", Probe)
     assert camera_mod.describe_cameras(3) == [(0, 1920, 1080), (2, 1280, 720)]
     assert camera_mod.list_cameras(3) == [0, 2]
+
+
+def test_folder_camera_plays_images(tmp_path):
+    for i in range(3):
+        cv2.imwrite(str(tmp_path / f"{i}.jpg"), np.full((10, 10, 3), i * 50, dtype=np.uint8))
+    cam = FolderCamera(tmp_path)
+    frames = [cam.read() for _ in range(4)]
+    assert all(f is not None for f in frames[:3]) and frames[3] is None

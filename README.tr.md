@@ -193,25 +193,33 @@ computer_vision/         (bu repo)
 ├── requirements.txt     çalışma zamanı bağımlılıkları (sabit sürümler)
 ├── requirements-train.txt
 ├── src/smartbin_vision/
-│   ├── default.yaml     paket varsayılanları
-│   ├── config.py        katmanlı ayarlar
+│   ├── default.yaml     paket varsayılanları (tüm eşik / zamanlamalar burada)
+│   ├── config.py        katmanlı ayarlar: default.yaml → configs/local.yaml → --config
+│   ├── types.py         ClassificationResult (backend'e giden JSON)
 │   ├── platform.py      Windows / macOS farkları (kamera arka ucu, torch cihazı)
 │   ├── io_utils.py      ASCII olmayan yollarla güvenli görüntü okuma/yazma (Windows)
 │   ├── camera.py        OpenCVCamera, FolderCamera, list_cameras
-│   ├── privacy.py       ROI kesimi, yüz koruması (KVKK)
-│   ├── trigger.py       eşya var → hareketsiz → bir kez tetikle
+│   ├── privacy.py       ROI kesimi, yüz koruması (KVKK), ROI çizme / tuşlar
+│   ├── trigger.py       eşya var → hareketsiz → bir kez tetikle; eşya kutusu; erken karar
 │   ├── preprocess.py    eğitim ve tahminde ortak
-│   ├── classifier.py    ONNX Runtime sınıflandırıcı
-│   ├── pipeline.py      tüm akış + tekrar çekim mantığı
-│   ├── storage.py       results.jsonl, görüntüler, saklama süresi
+│   ├── classifier.py    ONNX Runtime sınıflandırıcı, eşikler, TTA, canlı etiket
+│   ├── pipeline.py      tüm akış: yüz koruması → tetik → sınıflandır → tekrar → çıkış
 │   ├── output.py        Callback / TCP / stdout çıkışları
+│   ├── storage.py       results.jsonl, görüntüler, saklama süresi, silme
+│   ├── viewer.py        OpenCV pencereleri: preview, run --show, livetest soruları
 │   ├── capture.py       veri toplama aracı
-│   ├── cli.py           `smartbin` komutu
+│   ├── batch.py         `smartbin classify`: fotoğraflar, hatalı eşyalar
+│   ├── livetest.py      canlı test CSV + rapor
+│   ├── promote.py       eğitilen modeli canlıya al, eskisini sakla
+│   ├── cli.py           `smartbin` komutu (ince: argümanları okur, modülleri çağırır)
+│   ├── assets/          YuNet yüz modeli (MIT)
 │   └── training/        prepare, data, models, train, evaluate, export
-├── configs/             local.example.yaml
-├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py
-├── tests/               pytest (donanımsız)
-├── docs/                backend_contract.md, privacy.md, webcam.md
+├── configs/             local.example.yaml (local.yaml olarak kopyalanır, git dışı)
+├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py,
+│                        import_drinking_waste.py, import_taco.py
+├── tests/               pytest, donanımsız: her modül için bir test_<modül>.py
+├── docs/                backend_contract, privacy, webcam, compute_platform,
+│                        test_plan_vision, progress_report_vision, handover
 ├── data/  models/  runtime/   (içerikleri git dışı)
 └── .github/workflows/ci.yml   Windows + macOS, Python 3.11 / 3.12 testleri
 ```
