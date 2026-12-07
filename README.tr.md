@@ -10,21 +10,33 @@ SKA 12 (SDG 12, hedef 12.5).
 
 ## Görüntü işleme (`computer_vision/`)
 
-Kutu bölmesinin bir görüntüsünü kâğıt, plastik veya metal olarak sınıflandırır
-(MobileNetV3-Large, ONNX Runtime, laptop CPU'sunda ~5 ms). Kurulum, model dosyaları, veri
-toplama ve eğitim: [`computer_vision/README.tr.md`](computer_vision/README.tr.md).
+Kutu bölmesini izler, atılan her eşyayı bulur ve kâğıt, plastik veya metal olarak etiketler
+(MobileNetV3-Large, ONNX Runtime). Eşya görünür -> yaklaşık 0,2 sn'de tek bir JSON mesajı;
+görüntüde yüz varsa o kare hiç işlenmez (KVKK). Kurulum, model dosyaları, veri toplama ve
+eğitim: [`computer_vision/README.tr.md`](computer_vision/README.tr.md).
 
-Backend nasıl çağırır (repo kökünden çalıştırın, ör. `python -m backend.main`):
+**Backend nasıl kullanır:** `backend/main.py` canlı vision pipeline'ını aynı programda
+çalıştırır (kamera, yüz koruması, eşya algılama, sınıflandırıcı) ve her eşya için bir sonuç alır:
 ```python
-import cv2
-from computer_vision.classifier import classify
+import computer_vision.classifier  # model / ayar yollarını ayarlar
+from smartbin_vision import CallbackSink, build_pipeline
 
-result = classify(cv2.imread("chamber.jpg"))   # bölmenin BGR görüntüsü ya da dosya yolu
-# {"label": "plastic", "confidence": 0.91, "scores": {"paper": 0.06, "plastic": 0.91, "metal": 0.03}}
+pipe = build_pipeline(sink=CallbackSink(handle_result))   # her eşyada handle_result(result)
+pipe.run()
+# result.label: "paper" / "plastic" / "metal" / "uncertain", ayrıca confidence, probs, latency_ms ...
 ```
-Sonuç ham haldedir (eşik / threshold yok); ayrıştırma kararını backend verir.
+Repo kökünden çalıştırın: `python -m backend.main` (kamera) ya da kamerasız test için
+`python -m backend.main --folder <görüntüler>`. `uncertain`, vision'ın emin olmadığı
+anlamına gelir; backend o zaman metal sensörüne / varsayılan kurala göre karar verir.
+Mesaj formatı ve kurallar:
+[`computer_vision/docs/backend_contract.md`](computer_vision/docs/backend_contract.md).
+
+Kamera yok, tek bir fotoğraf mı var? `from computer_vision.classifier import classify` ->
+`classify("foto.jpg")` ham en yüksek sınıfı verir (eşik yok, yüz koruması yok).
+
 Kurulum: `pip install -r computer_vision/requirements.txt`; takım Drive'ındaki
-`classifier.onnx` ve `classifier.json` dosyalarını `computer_vision/models/` içine koyun.
+`classifier.onnx` dosyasını `computer_vision/models/` içine koyun (git için büyük;
+`classifier.json` zaten orada).
 
 ## Gömülü yazılım (`firmware/`)
 

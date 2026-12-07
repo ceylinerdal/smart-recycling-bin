@@ -9,21 +9,31 @@ and a dashboard shows each sort and the fill levels. SDG 12 (target 12.5).
 
 ## Computer vision (`computer_vision/`)
 
-Classifies one image of the bin chamber as paper, plastic or metal (MobileNetV3-Large,
-ONNX Runtime, ~5 ms on a laptop CPU). Setup, model files, data collection and training:
+Watches the bin chamber, finds each dropped item and labels it paper, plastic or metal
+(MobileNetV3-Large, ONNX Runtime). An item seen -> one JSON message in about 0.2 s; a face in
+view is never processed (KVKK). Setup, model files, data collection and training:
 [`computer_vision/README.md`](computer_vision/README.md).
 
-How the backend calls it (run from the repository root, e.g. `python -m backend.main`):
+**How the backend uses it:** `backend/main.py` runs the live vision pipeline in the same
+program (camera, face guard, item trigger, classifier) and gets one result per item:
 ```python
-import cv2
-from computer_vision.classifier import classify
+import computer_vision.classifier  # sets the model / config paths
+from smartbin_vision import CallbackSink, build_pipeline
 
-result = classify(cv2.imread("chamber.jpg"))   # BGR image of the chamber, or a file path
-# {"label": "plastic", "confidence": 0.91, "scores": {"paper": 0.06, "plastic": 0.91, "metal": 0.03}}
+pipe = build_pipeline(sink=CallbackSink(handle_result))   # handle_result(result) per item
+pipe.run()
+# result.label: "paper" / "plastic" / "metal" / "uncertain", plus confidence, probs, latency_ms ...
 ```
-The result is raw (no threshold); the backend makes the sorting decision.
-Install: `pip install -r computer_vision/requirements.txt`; put `classifier.onnx` and
-`classifier.json` from the team Drive into `computer_vision/models/`.
+Run it from the repository root: `python -m backend.main` (camera), or
+`python -m backend.main --folder <images>` to test without a camera. `uncertain` means the
+vision is not sure; the backend then uses the metal sensor / default rule. Message format
+and rules: [`computer_vision/docs/backend_contract.md`](computer_vision/docs/backend_contract.md).
+
+Only one photo, no camera? `from computer_vision.classifier import classify` ->
+`classify("photo.jpg")` gives the raw top class (no threshold, no face guard).
+
+Install: `pip install -r computer_vision/requirements.txt`; put `classifier.onnx` from the
+team Drive into `computer_vision/models/` (too big for git; `classifier.json` is already there).
 
 ## Firmware (`firmware/`)
 
