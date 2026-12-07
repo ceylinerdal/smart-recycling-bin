@@ -99,7 +99,7 @@ def keys(text):
 
 
 def test_item_name_from_window_keys():
-    from smartbin_vision.cli import name_from_keys
+    from smartbin_vision.viewer import name_from_keys
 
     known = ["blue can", "cup"]
     assert name_from_keys(keys("blue can") + [13], known, "metal-3")[0] == "blue can"
@@ -160,7 +160,7 @@ def test_report_counts_distinct_items_and_repeats(tmp_path):
 
 
 def test_short_live_label_uses_the_pipeline_thresholds():
-    from smartbin_vision.cli import short_live_label
+    from smartbin_vision.viewer import short_live_label
 
     th = {"paper": 0.80, "plastic": 0.90}
     assert short_live_label({"paper": 0.05, "plastic": 0.04, "metal": 0.91}, 0.7, th) == (

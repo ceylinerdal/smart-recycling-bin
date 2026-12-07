@@ -193,25 +193,33 @@ computer_vision/         (this repository)
 ├── requirements.txt     run-time dependencies (pinned)
 ├── requirements-train.txt
 ├── src/smartbin_vision/
-│   ├── default.yaml     package defaults
-│   ├── config.py        layered settings
+│   ├── default.yaml     package defaults (every threshold / timing lives here)
+│   ├── config.py        layered settings: default.yaml → configs/local.yaml → --config
+│   ├── types.py         ClassificationResult (the JSON sent to the backend)
 │   ├── platform.py      Windows / macOS differences (camera backend, torch device)
 │   ├── io_utils.py      image I/O safe for non-ASCII paths (Windows)
 │   ├── camera.py        OpenCVCamera, FolderCamera, list_cameras
-│   ├── privacy.py       ROI crop, face guard (KVKK)
-│   ├── trigger.py       item present → stable → fire once
+│   ├── privacy.py       ROI crop, face guard (KVKK), ROI drawing / keys
+│   ├── trigger.py       item present → stable → fire once; item box; early-decision hint
 │   ├── preprocess.py    shared by training and inference
-│   ├── classifier.py    ONNX Runtime classifier
-│   ├── pipeline.py      full flow + retake logic
-│   ├── storage.py       results.jsonl, images, retention
+│   ├── classifier.py    ONNX Runtime classifier, thresholds, TTA, live label
+│   ├── pipeline.py      full flow: face guard → trigger → classify → retake → sink
 │   ├── output.py        Callback / TCP / stdout sinks
+│   ├── storage.py       results.jsonl, images, retention, purge
+│   ├── viewer.py        OpenCV windows: preview, run --show, livetest prompts
 │   ├── capture.py       dataset collection tool
-│   ├── cli.py           `smartbin` command
+│   ├── batch.py         `smartbin classify`: still photos, items with mistakes
+│   ├── livetest.py      live test CSV + report
+│   ├── promote.py       make a trained model live, keep the old one
+│   ├── cli.py           `smartbin` command (thin: parses arguments, calls the modules)
+│   ├── assets/          YuNet face model (MIT)
 │   └── training/        prepare, data, models, train, evaluate, export
-├── configs/             local.example.yaml
-├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py
-├── tests/               pytest (hardware-free)
-├── docs/                backend_contract.md, privacy.md, webcam.md
+├── configs/             local.example.yaml (copy to local.yaml, git-ignored)
+├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py,
+│                        import_drinking_waste.py, import_taco.py
+├── tests/               pytest, hardware-free: one test_<module>.py per module
+├── docs/                backend_contract, privacy, webcam, compute_platform,
+│                        test_plan_vision, progress_report_vision, handover
 ├── data/  models/  runtime/   (git-ignored contents)
 └── .github/workflows/ci.yml   tests on Windows + macOS, Python 3.11 / 3.12
 ```

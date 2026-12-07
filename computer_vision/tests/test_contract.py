@@ -88,3 +88,14 @@ def test_tcp_sink_delivers_one_json_line_per_result():
     msgs = [json.loads(r) for r in received]
     assert [m["item_id"] for m in msgs] == [1, 2]
     assert all(fake_backend.validate(m) == [] for m in msgs)
+
+
+def test_result_json_has_no_image():
+    r = ClassificationResult(
+        item_id=1,
+        label="metal",
+        confidence=0.9,
+        probs={"paper": 0.05, "plastic": 0.05, "metal": 0.9},
+    )
+    data = json.loads(r.to_json())
+    assert data["label"] == "metal" and "image" not in data
