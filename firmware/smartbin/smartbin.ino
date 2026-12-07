@@ -1,0 +1,184 @@
+// Smart Recycling Bin (P02) - Arduino Uno firmware.
+// Runs the bench-tested parts together and talks to the laptop over USB serial.
+// Pin map and power rules: "Elektronik Yapim Plani" (2 Dec 2026) and firmware/README.md.
+//
+// Serial protocol, 9600 baud, one line per message (parsed by backend/arduino_link.py):
+//   Arduino -> laptop   READY                 after reset
+//                       SENSOR,METAL          inductive sensor saw metal; the metal gate
+//                                             opens by itself, the laptop only logs it
+//                       DOLULUK,<m>,<p>,<k>   fill level of metal/plastic/paper bin in
+//                                             whole percent 0-100, every FILL_PERIOD_MS
+//                       OK,<cmd>              a command was accepted
+//   laptop -> Arduino   P   open the plastic gate (beep + gate)
+//                       K   paper: beep only, the item slides to the end of the ramp
+//                       M   open the metal gate (manual test; the backend never sends it)
+//                       '\n', '\r' and spaces are ignored, lower case is accepted.
+//
+// The firmware works without the laptop: metal is still sorted by the sensor.
+
+#include <Servo.h>
+
+// ---------------- pins (D0/D1 stay free: USB serial) ----------------
+const uint8_t METAL_PIN = 2;          // LJ12A3 black wire via diode, INPUT_PULLUP, LOW = metal
+const uint8_t BUZZER_PIN = 8;         // active buzzer module
+const uint8_t SERVO_METAL_PIN = 9;    // servo 1, metal lid
+const uint8_t SERVO_PLASTIC_PIN = 10; // servo 2, plastic lid
+const uint8_t TRIG_PIN[3] = {4, 6, 11};  // HC-SR04: metal, plastic, paper bin
+const uint8_t ECHO_PIN[3] = {5, 7, 12};
+
+// ---------------- tuning: fill in from the bench tests ----------------
+const int GATE_CLOSED_DEG = 0;        // 03_servo: angle where the lid is closed
+const int GATE_OPEN_DEG = 90;         // 03_servo: angle where the item slides through
+const unsigned long GATE_OPEN_MS = 1500;      // how long a gate stays open
+const unsigned long BEEP_MS = 100;
+const unsigned long FILL_PERIOD_MS = 2000;    // DOLULUK interval
+const unsigned long METAL_COOLDOWN_MS = 1500; // one item = one SENSOR,METAL
+const bool BUZZER_ACTIVE_HIGH = true;         // false if the module beeps on LOW
+
+// Fill calibration in cm from the sensor (02_ultrasonic): distance to the empty bin
+// floor = 0 %, distance at which the bin counts as full = 100 %. One value per bin.
+const float EMPTY_CM[3] = {30.0, 30.0, 30.0};
+const float FULL_CM[3] = {5.0, 5.0, 5.0};
+
+// ---------------- state ----------------
+Servo metalServo, plasticServo;
+Servo* openGate = nullptr;          // gate currently open, or nullptr
+unsigned long gateCloseAt = 0;
+unsigned long beepOffAt = 0;
+unsigned long nextFillAt = 0;
+unsigned long metalIgnoreUntil = 0;
+bool lastMetal = false;
+char pendingCmd = 0;                // command received while a gate was busy
+
+void buzzer(bool on) {
+  digitalWrite(BUZZER_PIN, (on == BUZZER_ACTIVE_HIGH) ? HIGH : LOW);
+}
+
+void beep() {
+  buzzer(true);
+  beepOffAt = millis() + BEEP_MS;
+}
+
+bool gateBusy() {
+  return openGate != nullptr;
+}
+
+void openGateNow(Servo& s) {
+  s.write(GATE_OPEN_DEG);
+  openGate = &s;
+  gateCloseAt = millis() + GATE_OPEN_MS;
+}
+
+float measureCm(uint8_t i) {
+  digitalWrite(TRIG_PIN[i], LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN[i], HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN[i], LOW);
+  unsigned long us = pulseIn(ECHO_PIN[i], HIGH, 30000UL);
+  return us * 0.0343f / 2.0f;
+}
+
+// 0 % at EMPTY_CM, 100 % at FULL_CM, clamped. No echo (0 cm) is reported as 0 %.
+int fillPercent(uint8_t i) {
+  float cm = measureCm(i);
+  if (cm <= 0.0f) return 0;
+  float pct = (EMPTY_CM[i] - cm) / (EMPTY_CM[i] - FULL_CM[i]) * 100.0f;
+  if (pct < 0.0f) pct = 0.0f;
+  if (pct > 100.0f) pct = 100.0f;
+  return (int)(pct + 0.5f);
+}
+
+void sendFill() {
+  Serial.print(F("DOLULUK"));
+  for (uint8_t i = 0; i < 3; i++) {
+    Serial.print(',');
+    Serial.print(fillPercent(i));
+    delay(60);  // let the echo die out between sensors
+  }
+  Serial.println();
+}
+
+// Returns true when the command was executed, false when it must wait for the gate.
+bool runCommand(char c) {
+  if (c == 'M' || c == 'P') {
+    if (gateBusy()) return false;
+    beep();
+    openGateNow(c == 'M' ? metalServo : plasticServo);
+  } else if (c == 'K') {
+    beep();
+  } else {
+    return true;  // unknown: drop it
+  }
+  Serial.print(F("OK,"));
+  Serial.println(c);
+  return true;
+}
+
+void pollSerial() {
+  while (Serial.available()) {
+    char c = toupper(Serial.read());
+    if (c == '\n' || c == '\r' || c == ' ') continue;
+    if (!runCommand(c)) pendingCmd = c;
+  }
+}
+
+void pollMetal() {
+  bool metal = (digitalRead(METAL_PIN) == LOW);
+  bool rising = metal && !lastMetal;
+  lastMetal = metal;
+  if (!rising || millis() < metalIgnoreUntil) return;
+  metalIgnoreUntil = millis() + METAL_COOLDOWN_MS;
+  Serial.println(F("SENSOR,METAL"));
+  if (gateBusy()) {
+    pendingCmd = 'M';
+  } else {
+    beep();
+    openGateNow(metalServo);
+  }
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(METAL_PIN, INPUT_PULLUP);
+  pinMode(BUZZER_PIN, OUTPUT);
+  buzzer(false);
+  for (uint8_t i = 0; i < 3; i++) {
+    pinMode(TRIG_PIN[i], OUTPUT);
+    pinMode(ECHO_PIN[i], INPUT);
+    digitalWrite(TRIG_PIN[i], LOW);
+  }
+  metalServo.attach(SERVO_METAL_PIN);
+  plasticServo.attach(SERVO_PLASTIC_PIN);
+  metalServo.write(GATE_CLOSED_DEG);
+  plasticServo.write(GATE_CLOSED_DEG);
+  lastMetal = (digitalRead(METAL_PIN) == LOW);
+  nextFillAt = millis() + FILL_PERIOD_MS;
+  Serial.println(F("READY"));
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  if (beepOffAt && (long)(now - beepOffAt) >= 0) {
+    buzzer(false);
+    beepOffAt = 0;
+  }
+  if (openGate && (long)(now - gateCloseAt) >= 0) {
+    openGate->write(GATE_CLOSED_DEG);
+    openGate = nullptr;
+    if (pendingCmd) {
+      char c = pendingCmd;
+      pendingCmd = 0;
+      runCommand(c);
+    }
+  }
+
+  pollMetal();
+  pollSerial();
+
+  if ((long)(now - nextFillAt) >= 0) {
+    nextFillAt = now + FILL_PERIOD_MS;
+    sendFill();
+  }
+}

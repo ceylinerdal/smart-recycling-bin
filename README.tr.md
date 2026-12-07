@@ -25,3 +25,10 @@ result = classify(cv2.imread("chamber.jpg"))   # bölmenin BGR görüntüsü ya 
 Sonuç ham haldedir (eşik / threshold yok); ayrıştırma kararını backend verir.
 Kurulum: `pip install -r computer_vision/requirements.txt`; takım Drive'ındaki
 `classifier.onnx` ve `classifier.json` dosyalarını `computer_vision/models/` içine koyun.
+
+## Gömülü yazılım (`firmware/`)
+
+Arduino Uno sketch'leri: dört masa üstü test sketch'i (buzzer, ultrasonik, servo, metal
+sensörü) ve backend'in beklediği seri protokolü konuşan asıl yazılım `smartbin/smartbin.ino`
+(`SENSOR,METAL`, yüzde olarak `DOLULUK,<m>,<p>,<k>`; komutlar `P` / `K`).
+İş sırası, yükleme adımları ve protokol tablosu: [`firmware/README.tr.md`](firmware/README.tr.md).
