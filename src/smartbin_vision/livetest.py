@@ -4,8 +4,14 @@ result, get the numbers for the test report.
     smartbin livetest --camera 1 --items 20
 
 After every result the window waits for the true class (p / l / m, x = skip the item,
-q = stop). Each answer is appended at once to runtime/livetest/livetest_<time>.csv
-(labels and numbers only, no image), so nothing is lost if the program stops.
+q = stop), then for the item's name: type a new name + Enter, press 1-9 to pick an item of
+that class that was already dropped (a repeat), or just Enter for an automatic name
+("metal-3"). Each answer is appended at once to runtime/livetest/livetest_<time>.csv
+(labels, names and numbers only, no image), so nothing is lost if the program stops.
+
+The report counts attempts and distinct items: the same item dropped twice is two attempts
+but one item (the test plan asks for 20 different items). Rows without a name (files from
+before names existed) count as one item each.
 
     smartbin livetest --resume          continue the newest test file up to --items in total
     smartbin livetest --report [CSV..]  report without a camera (default: every test file)
@@ -26,6 +32,7 @@ from .types import UNCERTAIN, ClassificationResult
 
 FIELDS: list[str] = [
     "item_id",
+    "item",
     "truth",
     "label",
     "outcome",
@@ -45,9 +52,10 @@ def outcome(truth: str, label: str) -> str:
     return "uncertain" if label == UNCERTAIN else "wrong"
 
 
-def make_row(result: ClassificationResult, truth: str) -> dict[str, Any]:
+def make_row(result: ClassificationResult, truth: str, item: str = "") -> dict[str, Any]:
     return {
         "item_id": result.item_id,
+        "item": item.strip(),
         "truth": truth,
         "label": result.label,
         "outcome": outcome(truth, result.label),
@@ -59,8 +67,17 @@ def make_row(result: ClassificationResult, truth: str) -> dict[str, Any]:
 
 
 def append_row(path: Path, row: dict[str, Any]) -> None:
-    new = not path.exists()
     path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        with path.open(newline="", encoding="utf-8") as f:
+            header = next(csv.reader(f), [])
+        if header != FIELDS:  # older file (no "item" column): rewrite it with the new header
+            old = read_rows(path)
+            with path.open("w", newline="", encoding="utf-8") as f:
+                writer = csv.DictWriter(f, fieldnames=FIELDS)
+                writer.writeheader()
+                writer.writerows(old)
+    new = not path.exists()
     with path.open("a", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=FIELDS)
         if new:
@@ -70,7 +87,35 @@ def append_row(path: Path, row: dict[str, Any]) -> None:
 
 def read_rows(path: Path) -> list[dict[str, Any]]:
     with path.open(newline="", encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+        rows = list(csv.DictReader(f))
+    for r in rows:
+        r["item"] = (r.get("item") or "").strip()
+    return [{k: r.get(k, "") for k in FIELDS} for r in rows]
+
+
+def item_key(row: dict[str, Any]) -> str:
+    """One key per physical item: its name (per class), or the row itself when unnamed."""
+    name = (row.get("item") or "").strip().lower()
+    return f"{row['truth']}/{name}" if name else f"#row-{id(row)}"
+
+
+def known_items(rows: list[dict[str, Any]], truth: str) -> list[str]:
+    """Names already used for items of this class, first use first."""
+    names: list[str] = []
+    for r in rows:
+        name = (r.get("item") or "").strip()
+        if r["truth"] == truth and name and name.lower() not in {n.lower() for n in names}:
+            names.append(name)
+    return names
+
+
+def auto_name(rows: list[dict[str, Any]], truth: str) -> str:
+    """Next free automatic name for a new item of this class: "metal-1", "metal-2", ..."""
+    used = {n.lower() for n in known_items(rows, truth)}
+    k = 1
+    while f"{truth}-{k}" in used:
+        k += 1
+    return f"{truth}-{k}"
 
 
 def livetest_files(folder: Path) -> list[Path]:
@@ -98,8 +143,19 @@ def report(rows: list[dict[str, Any]]) -> dict[str, Any]:
         per_class[c] = {k: sum(r["outcome"] == k for r in sub) for k in count} | {"n": len(sub)}
     ok_ratio = (count["right"] + count["uncertain"]) / n if n else 0.0
     max_latency = max(latencies, default=0.0)
+    by_item: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        by_item.setdefault(item_key(r), []).append(r)
+    repeated = {
+        f"{rs[0]['truth']}/{rs[0]['item']}": [r["outcome"] for r in rs]
+        for rs in by_item.values()
+        if len(rs) > 1
+    }
     return {
         "items": n,
+        "distinct_items": len(by_item),
+        "unnamed": sum(not (r.get("item") or "").strip() for r in rows),
+        "repeated_items": repeated,
         **count,
         "accuracy": count["right"] / n if n else 0.0,
         "uncertain_rate": count["uncertain"] / n if n else 0.0,
@@ -124,6 +180,12 @@ def format_report(rep: dict[str, Any]) -> str:
         return "no items answered"
     lines = [
         f"items {n}: right {rep['right']}, uncertain {rep['uncertain']}, wrong {rep['wrong']}",
+        f"distinct items {rep.get('distinct_items', n)} in {n} attempts"
+        + (
+            f" ({rep['unnamed']} without a name, each counted as its own item)"
+            if rep.get("unnamed")
+            else ""
+        ),
         f"accuracy {100 * rep['accuracy']:.1f} %, uncertain {100 * rep['uncertain_rate']:.1f} %, "
         f"right or uncertain {rep['right'] + rep['uncertain']}/{n} "
         f"({100 * rep['right_or_uncertain']:.1f} %)",
@@ -136,6 +198,8 @@ def format_report(rep: dict[str, Any]) -> str:
         lines.append(
             f"  {c:8s} {s['right']}/{s['n']} right, {s['uncertain']} uncertain, {s['wrong']} wrong"
         )
+    for name, outcomes in rep.get("repeated_items", {}).items():
+        lines.append(f"  repeat: {name} x{len(outcomes)}: {', '.join(outcomes)}")
     lines.append("criteria:")
     for name, ok in rep["pass"].items():
         lines.append(f"  {'PASS' if ok else 'FAIL'}  {name}")

@@ -197,12 +197,21 @@ def test_softmax_sums_to_one():
 
 
 # ---------------------------------------------------------------- pipeline
-def _pipeline(helpers, frames, outputs, tmp_path, threshold=0.7):
+def _pipeline(helpers, frames, outputs, tmp_path, threshold=0.7, early_frames=0):
+    """Pipeline on a frame list. Early decision is off unless asked for, so the other tests
+    check the normal path (still photo, threshold, retakes)."""
     cfg = load_config()
     cfg = replace(
         cfg,
         roi=(0.0, 0.0, 1.0, 1.0),
-        model=replace(cfg.model, confidence_threshold=threshold, max_retakes=2),
+        model=replace(
+            cfg.model,
+            confidence_threshold=threshold,
+            max_retakes=2,
+            early_frames=early_frames,
+            early_margin=0.05,
+            class_thresholds={},
+        ),
         trigger=replace(cfg.trigger, stable_frames=3),
     )
     got = []
@@ -314,12 +323,38 @@ def test_run_window_marks_the_item_live_before_the_photo(helpers, tmp_path, monk
         "putText",
         lambda img, text, *a, **k: (texts.append(text), real_put(img, text, *a, **k)),
     )
-    # only one item frame: too short to be captured, but it must be boxed at once
+    # only one item frame: too short to be captured, but it must be boxed AND labelled at
+    # once (on screen only: nothing is sent to the backend)
     frames = [helpers.empty()] * 6 + [helpers.item()] + [helpers.empty()] * 3
     pipe, got, _ = _pipeline(helpers, frames, [(0.05, 0.9, 0.05)], tmp_path)
     _run_with_window(pipe, max_items=None)
     assert got == []
-    assert texts.count("ITEM") == 1
+    assert [s for s in texts if s.startswith("ITEM")] == ["ITEM PLASTIC 0.90"]
+
+
+def test_run_window_live_label_can_be_switched_off(helpers, tmp_path, monkeypatch):
+    import dataclasses
+
+    import cv2
+
+    from smartbin_vision.cli import _run_with_window
+
+    texts: list[str] = []
+    real_put = cv2.putText
+    monkeypatch.setattr(cv2, "imshow", lambda name, img: None)
+    monkeypatch.setattr(cv2, "waitKey", lambda ms: -1)
+    monkeypatch.setattr(cv2, "destroyAllWindows", lambda: None)
+    monkeypatch.setattr(
+        cv2,
+        "putText",
+        lambda img, text, *a, **k: (texts.append(text), real_put(img, text, *a, **k)),
+    )
+    frames = [helpers.empty()] * 6 + [helpers.item()] + [helpers.empty()] * 3
+    pipe, got, _ = _pipeline(helpers, frames, [(0.05, 0.9, 0.05)], tmp_path)
+    model = dataclasses.replace(pipe.cfg.model, live_label_every=0)
+    pipe.cfg = dataclasses.replace(pipe.cfg, model=model)
+    _run_with_window(pipe, max_items=None)
+    assert [s for s in texts if s.startswith("ITEM")] == ["ITEM"]
 
 
 def test_pipeline_classifies_the_item_crop(helpers, tmp_path, monkeypatch):
@@ -495,3 +530,71 @@ def test_preview_moves_and_saves_the_roi_with_keys(monkeypatch, capsys):
     x, y, w, h = saved[0]
     assert (x, w, h) == start[0:1] + start[2:] and y > start[1]
     assert "(s = save)" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- early decision
+def _sent_at(helpers, frames, outputs, tmp_path, early_frames):
+    """Frame index (0-based) at which each message was sent."""
+    pipe, got, _ = _pipeline(helpers, frames, outputs, tmp_path, early_frames=early_frames)
+    sent = []
+    i = 0
+    while True:
+        out = pipe.step()
+        if out is False:
+            break
+        if out is not None:
+            sent.append((i, out))
+        i += 1
+    assert [r for _, r in sent] == got
+    return sent
+
+
+def test_early_decision_is_faster_when_sure(helpers, tmp_path):
+    frames = [helpers.empty()] * 6 + [helpers.item()] * 12 + [helpers.empty()] * 3
+    sure = [(0.05, 0.05, 0.9)]
+    normal = _sent_at(helpers, frames, sure, tmp_path / "a", early_frames=0)
+    early = _sent_at(helpers, frames, sure, tmp_path / "b", early_frames=2)
+    assert len(normal) == len(early) == 1  # one message per item either way
+    assert early[0][1].label == normal[0][1].label == "metal"
+    assert early[0][0] < normal[0][0]
+    assert early[0][1].retakes == 0
+
+
+def test_early_decision_needs_the_margin_and_agreement(helpers, tmp_path):
+    frames = [helpers.empty()] * 6 + [helpers.item()] * 12 + [helpers.empty()] * 3
+    # 0.72 is sure (threshold 0.70) but not by the 0.05 early margin -> normal path, same timing
+    just_sure = [(0.14, 0.14, 0.72)]
+    normal = _sent_at(helpers, frames, just_sure, tmp_path / "a", early_frames=0)
+    early = _sent_at(helpers, frames, just_sure, tmp_path / "b", early_frames=2)
+    assert [i for i, _ in early] == [i for i, _ in normal]
+    # two sure looks that disagree -> no early decision either
+    flip = [(0.9, 0.05, 0.05), (0.05, 0.05, 0.9), (0.9, 0.05, 0.05), (0.05, 0.05, 0.9)]
+    early = _sent_at(helpers, frames, flip, tmp_path / "c", early_frames=2)
+    assert len(early) == 1 and early[0][0] == normal[0][0]
+
+
+def test_early_decision_counts_a_settling_item_once(helpers, tmp_path):
+    # Decided early, then the item rolls on and shows another side (other colours, other
+    # place) before it lies still: without re-anchoring, the swap rule would see "a different
+    # item" and send a second message for the same item.
+    def rolled(x, colour):
+        f = helpers.empty()
+        f[200:320, x : x + 120] = colour
+        return f
+
+    frames = [helpers.empty()] * 6 + [helpers.item(x=300, y=200)] * 3
+    frames += [rolled(300 + d, (200, 40, 40)) for d in (10, 20, 30, 40)]
+    frames += [rolled(340, (200, 40, 40))] * 40 + [helpers.empty()] * 5
+    sent = _sent_at(helpers, frames, [(0.05, 0.05, 0.9)], tmp_path, early_frames=2)
+    assert len(sent) == 1
+
+
+def test_no_early_decision_while_the_item_touches_the_border(helpers, tmp_path):
+    # item held at the ROI border (an arm reaching in): wait, never decide early
+    frames = [helpers.empty()] * 6 + [helpers.item(x=0, y=200)] * 12
+    pipe, got, _ = _pipeline(helpers, frames, [(0.05, 0.05, 0.9)], tmp_path, early_frames=2)
+    for _ in range(6 + 12):
+        pipe.step()
+        assert not got or got[0].retakes == 0
+        if pipe.trigger.state == "moving":
+            assert not pipe.trigger.early_ok

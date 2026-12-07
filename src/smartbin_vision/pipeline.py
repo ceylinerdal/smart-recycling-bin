@@ -51,6 +51,7 @@ class VisionPipeline:
         self.face_blocked = False
         self.too_dark = False
         self.last_box: tuple[int, int, int, int] | None = None  # item box in the chamber
+        self._early: list[tuple[np.ndarray, dict[str, float]]] = []  # recent early looks
 
     def _safe_chamber(self) -> np.ndarray | None:
         """Read one frame and return the cropped chamber, or None (no frame). An empty array
@@ -104,6 +105,32 @@ class VisionPipeline:
             if max(probs.values()) > max(best.values()):
                 best_img, best = img, probs
 
+        return self._result(best, best_img, retakes, t0)
+
+    def _early_decision(self, chamber: np.ndarray) -> ClassificationResult | None:
+        """Look at the item while it is still settling; decide now if the last `early_frames`
+        looks agree with a margin above the threshold (see default.yaml), else None."""
+        t0 = time.perf_counter()
+        img = self._focus(chamber)
+        self._early = [*self._early, (img, self.classifier.predict(img))]
+        self._early = self._early[-self.cfg.model.early_frames :]
+        if len(self._early) < self.cfg.model.early_frames:
+            return None
+        tops = {max(p, key=lambda k: p[k]) for _, p in self._early}
+        margin = self.cfg.model.early_margin
+        if len(tops) != 1 or not all(
+            max(p.values()) >= self._threshold(p) + margin for _, p in self._early
+        ):
+            return None
+        probs = {k: sum(p[k] for _, p in self._early) / len(self._early) for k in self._early[0][1]}
+        best_img = max(self._early, key=lambda e: max(e[1].values()))[0]
+        self._early = []
+        self.trigger.capture_now(chamber)
+        return self._result(probs, best_img, 0, t0)
+
+    def _result(
+        self, best: dict[str, float], best_img: np.ndarray, retakes: int, t0: float
+    ) -> ClassificationResult:
         label = max(best, key=lambda k: best[k])
         conf = best[label]
         thr = self._threshold(best)
@@ -127,9 +154,17 @@ class VisionPipeline:
         if chamber is None:
             return False
         if chamber.size == 0:
+            self._early = []  # a skipped frame (face / dark) breaks "frames in a row"
             return None
+        result = None
         if self.trigger.update(chamber):
+            self._early = []
             result = self.classify_item(chamber, time.perf_counter())
+        elif self.cfg.model.early_frames > 0 and self.trigger.early_ok:
+            result = self._early_decision(chamber)
+        else:
+            self._early = []
+        if result is not None:
             log.info("item %d -> %s (%.2f)", result.item_id, result.label, result.confidence)
             self.last_result = result
             self.sink.send(result)

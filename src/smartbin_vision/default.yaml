@@ -47,6 +47,8 @@ trigger:
   min_brightness: 20       # mean grey level (0-255) below this = chamber too dark, frame skipped
   edge_wait_frames: 45     # no photo while the change touches the ROI border (arm reaching in);
                            # an item lying on the border is taken after this many frames (~1.5 s)
+  early_max_motion: 0.02   # early decision only while the item has (almost) stopped: share of
+                           # ROI pixels changed since the previous frame (falling = blurred = no)
 
 model:
   path: models/classifier.onnx
@@ -66,6 +68,18 @@ model:
   # Drinking Waste model called 25/200 empty plain floors "plastic" at 0.70; the all-plastics
   # TACO model reaches 0.873 on empty floors at most, so 0.90 keeps a safety margin (0/200).
   class_thresholds: {paper: 0.80, plastic: 0.90}
+  # Window only (run --show, livetest): label the item on screen as soon as it is seen,
+  # every N frames (0 = off). The result sent to the backend is still ONE message per
+  # item, taken when it lies still (no motion blur, no double gate opening).
+  live_label_every: 3
+  # Early decision: send the result before the item is fully still when `early_frames`
+  # frames in a row (item slowing down, not touching the ROI border) give the same class with
+  # at least its threshold + `early_margin`. Otherwise the normal path (stable_frames still
+  # frames, normal threshold, retakes) decides. Test split with motion blur (6 Dec): +0.05
+  # decides ~61 % of items early with the same right / confident-wrong numbers as waiting
+  # (17 confident wrong in 1,302 both ways); +0.00 would add mistakes. 0 frames = off.
+  early_frames: 2
+  early_margin: 0.05
 
 paths:
   runtime_dir: runtime     # logs and runtime images (git-ignored)

@@ -516,6 +516,16 @@ def cmd_export(args) -> int:
     return 0
 
 
+def short_live_label(
+    probs: dict[str, float], threshold: float, class_thresholds: dict[str, float]
+) -> tuple[str, bool]:
+    """Short on-screen label for the item box: "METAL 0.91", or "? metal 0.55" when the top
+    class is below its threshold (the pipeline would say uncertain). Returns (text, sure)."""
+    top = max(probs, key=lambda k: probs[k])
+    sure = probs[top] >= class_thresholds.get(top, threshold)
+    return (f"{top.upper()} {probs[top]:.2f}" if sure else f"? {top} {probs[top]:.2f}"), sure
+
+
 _STATE_COLORS = {"empty": (160, 160, 160), "moving": (0, 220, 255), "wait_clear": (0, 200, 0)}
 
 
@@ -532,7 +542,10 @@ def _run_with_window(pipe, max_items: int | None, ask=None) -> int:
     if pipe.store:
         pipe.store.purge_old_images()
     done, flash_until = 0, 0.0
+    every = pipe.cfg.model.live_label_every
+    frame_no, seen_text, seen_sure = 0, "", False  # live on-screen label of the item in view
     while True:
+        frame_no += 1
         out = pipe.step()
         if out is False:
             break
@@ -560,25 +573,38 @@ def _run_with_window(pipe, max_items: int | None, ask=None) -> int:
             cv2.rectangle(view, p0, p1, color, thick)
             if trig.ready and not pipe.face_blocked and not pipe.too_dark:
                 # Item found automatically (what differs from the empty floor), every frame.
-                live = trig.item_box(crop_roi(frame, pipe.cfg.roi), pipe.cfg.model.item_margin)
-                if live is not None:
+                chamber = crop_roi(frame, pipe.cfg.roi)
+                live = trig.item_box(chamber, pipe.cfg.model.item_margin)
+                if live is None:
+                    seen_text = ""
+                else:
                     ix0, iy0, ix1, iy1 = live
+                    if every > 0 and (not seen_text or frame_no % every == 0):
+                        # Label the item the moment it is seen (screen only, not sent).
+                        seen_text, seen_sure = short_live_label(
+                            pipe.classifier.predict(chamber[iy0:iy1, ix0:ix1]),
+                            pipe.cfg.model.confidence_threshold,
+                            pipe.cfg.model.class_thresholds,
+                        )
+                    box_color = (0, 200, 0) if seen_text and seen_sure else (0, 220, 255)
                     cv2.rectangle(
                         view,
                         (p0[0] + ix0, p0[1] + iy0),
                         (p0[0] + ix1, p0[1] + iy1),
-                        (0, 220, 255),
+                        box_color,
                         2,
                     )
                     cv2.putText(
                         view,
-                        "ITEM",
+                        f"ITEM {seen_text}".rstrip(),
                         (p0[0] + ix0, max(p0[1] + iy0 - 6, 12)),
                         cv2.FONT_HERSHEY_SIMPLEX,
                         0.6,
-                        (0, 220, 255),
+                        box_color,
                         2,
                     )
+            else:
+                seen_text = ""
             if pipe.last_box is not None and time.monotonic() < flash_until + 2.0:
                 bx0, by0, bx1, by1 = pipe.last_box  # item crop the model looked at
                 cv2.rectangle(
@@ -644,13 +670,72 @@ def _ask_truth(view, result, keys: dict[int, str]) -> str | None:
             return None
 
 
+_ENTER_KEYS = (10, 13)
+_BACKSPACE_KEYS = (8, 127)
+_ESC_KEY = 27
+
+
+def name_from_keys(keys: list[int], known: list[str], auto: str) -> tuple[str | None, str]:
+    """Item name typed in the window -> (name, text typed so far). 1-9 as the FIRST key picks
+    an earlier item of this class (a repeat); otherwise the typed text (letters, digits,
+    space, - _) is the name; Enter alone gives `auto`; Esc = no name (""). The name is None
+    while the keys have not ended with Enter / Esc / a pick yet."""
+    text = ""
+    for key in keys:
+        if key in _ENTER_KEYS:
+            return text.strip() or auto, text
+        if key == _ESC_KEY:
+            return "", text
+        if key in _BACKSPACE_KEYS:
+            text = text[:-1]
+        elif not text and ord("1") <= key <= ord("9") and key - ord("1") < len(known):
+            return known[key - ord("1")], text
+        elif 32 <= key < 127 and (chr(key).isalnum() or chr(key) in " -_"):
+            text += chr(key)
+    return None, text
+
+
+def _ask_item_name(view, result, truth: str, known: list[str], auto: str) -> str:
+    """Ask which physical item this was, in the window (see `name_from_keys`)."""
+    import cv2
+
+    keys: list[int] = []
+    while True:
+        name, shown = name_from_keys(keys, known, auto)
+        if name is not None:
+            return name
+        prompt = view.copy()
+        h, w = prompt.shape[:2]
+        lines = [f"#{result.item_id} is {truth.upper()}. Item name: {shown}_"]
+        lines.append(f"new name + Enter | Enter = {auto} | Esc = none")
+        if known:
+            earlier = "  ".join(f"{i}={n}" for i, n in enumerate(known[:9], 1))
+            lines.append(f"SAME item as before? press {earlier}")
+        top = h - 30 * len(lines) - 20
+        cv2.rectangle(prompt, (0, top), (w, h), (0, 0, 0), -1)
+        for i, line in enumerate(lines):
+            cv2.putText(
+                prompt,
+                line,
+                (10, top + 28 + 30 * i),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.65,
+                (0, 220, 255),
+                2,
+            )
+        cv2.imshow("smartbin run", prompt)
+        keys.append(cv2.waitKey(0) & 0xFF)
+
+
 def cmd_livetest(args) -> int:
     import time
 
     from .capture import DEFAULT_KEYS
     from .livetest import (
         append_row,
+        auto_name,
         format_report,
+        known_items,
         livetest_files,
         make_row,
         read_many,
@@ -677,7 +762,8 @@ def cmd_livetest(args) -> int:
         out = livetest_files(folder)[-1]
     else:
         out = folder / time.strftime("livetest_%Y%m%d_%H%M%S.csv")
-    answered = len(read_rows(out)) if out.exists() else 0
+    rows = read_rows(out) if out.exists() else []
+    answered = len(rows)
     if answered >= args.items:
         print(f"{out.name} already has {answered} items (--items {args.items})")
         print(format_report(report(read_rows(out))))
@@ -690,9 +776,16 @@ def cmd_livetest(args) -> int:
         if truth is None:
             return False
         if truth:
-            append_row(out, make_row(result, truth))
+            item = ""
+            if not args.no_names:
+                item = _ask_item_name(
+                    view, result, truth, known_items(rows, truth), auto_name(rows, truth)
+                )
+            row = make_row(result, truth, item)
+            append_row(out, row)
+            rows.append(row)
             answered += 1
-            print(f"answered {answered}/{args.items}")
+            print(f"answered {answered}/{args.items}  ({truth}: {item or 'no name'})")
         return answered < args.items
 
     pipe = build_pipeline(sink=StdoutSink(), cfg=cfg)
@@ -816,6 +909,9 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--camera", type=int)
     s.add_argument("--items", type=int, default=20, help="items in total (also when resuming)")
     s.add_argument("--out", help="CSV file (default runtime/livetest/livetest_<time>.csv)")
+    s.add_argument(
+        "--no-names", action="store_true", help="do not ask for the item name after each result"
+    )
     s.add_argument("--resume", action="store_true", help="continue the newest test file")
     s.add_argument(
         "--report",
