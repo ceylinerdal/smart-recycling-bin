@@ -103,8 +103,13 @@ def test_trigger_counts_item_swapped_without_emptying(trigger_cfg, helpers):
     a = helpers.item(x=100, y=100, size=250)
     b = a.copy()
     b[100:350, 100:350] = (250, 250, 250)  # another (white) item in the same place
-    fired = [t.update(f) for f in [a] * 8 + [b] * 8]
+    hold = trigger_cfg.swap_hold_frames
+    fired = [t.update(f) for f in [a] * (hold + 8) + [b] * 8]
     assert sum(fired) == 2
+    # the same change right after the capture (gate opening under the item) is not an item
+    t = ItemTrigger(trigger_cfg)
+    t.set_background(helpers.empty())
+    assert sum(t.update(f) for f in [a] * 8 + [b] * 8) == 1
 
 
 def test_trigger_ignores_small_nudge_of_same_item(trigger_cfg, helpers):
@@ -598,3 +603,21 @@ def test_no_early_decision_while_the_item_touches_the_border(helpers, tmp_path):
         assert not got or got[0].retakes == 0
         if pipe.trigger.state == "moving":
             assert not pipe.trigger.early_ok
+
+
+def test_open_gate_after_a_decision_is_not_a_second_item(helpers, tmp_path):
+    # Real bin: the backend opens a gate under the item (firmware: 1.5 s). The open lid looks
+    # like a different item; it must not send a second message (a second gate command).
+    def open_lid():
+        f = helpers.empty()
+        f[150:350, 220:440] = (90, 60, 120)
+        return f
+
+    frames = [helpers.empty()] * 8 + [helpers.item()] * 10
+    frames += [open_lid()] * 45 + [helpers.empty()] * 15
+    for early in (0, 2):
+        pipe, got, _ = _pipeline(
+            helpers, frames, [(0.05, 0.9, 0.05)], tmp_path / str(early), early_frames=early
+        )
+        pipe.run()
+        assert [r.label for r in got] == ["plastic"]

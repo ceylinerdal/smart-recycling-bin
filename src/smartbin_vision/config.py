@@ -82,6 +82,7 @@ class TriggerConfig:
     min_brightness: float = 20.0
     edge_wait_frames: int = 45
     early_max_motion: float = 0.02
+    swap_hold_frames: int = 90
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,11 @@ State machine on the cropped chamber image:
     WAIT_CLEAR --(chamber looks empty again)--> EMPTY
     WAIT_CLEAR --(view differs from the last capture by >= swap_min_change of the item's
                  area AND its colours differ (histogram correlation < swap_max_similarity),
-                 then still) --> fire again (item swapped without the chamber emptying)
+                 then still, and at least swap_hold_frames after the last capture)
+                 --> fire again (item swapped without the chamber emptying)
+
+The hold after a capture is for the real bin: the backend opens a gate under the item
+(firmware: open for 1.5 s), and the open lid / bin below looks like a different item.
 
 Nothing fires while the change still touches the ROI border (an arm reaching in to drop or
 take an item comes from outside the chamber): the trigger waits until the hand is gone, so
@@ -101,6 +105,7 @@ class ItemTrigger:
         self.early_ok = False  # MOVING, item almost still, not on the border: may decide early
         self._settling = False  # captured early: re-anchor once the item lies still
         self._settle_count = 0
+        self._since_capture = 0  # frames since the last capture (swap hold)
 
     @property
     def ready(self) -> bool:
@@ -151,6 +156,7 @@ class ItemTrigger:
         self._captured_hist = self._item_hist(chamber)
         self._captured_area = max(self.last_change, self.cfg.min_changed_ratio)
         self._still_count = self._swap_count = self._edge_count = 0
+        self._since_capture = 0
         self.arm_in_view = False
         self._prev = cur
         return True
@@ -256,6 +262,7 @@ class ItemTrigger:
                 self.arm_in_view = False
 
         elif self.state == State.WAIT_CLEAR:
+            self._since_capture += 1
             if not present:
                 self.state = State.EMPTY
                 self._old_empty = None  # the current background is confirmed empty
@@ -270,7 +277,8 @@ class ItemTrigger:
                     self._settling = False
             else:
                 swapped = (
-                    self._captured is not None
+                    self._since_capture >= self.cfg.swap_hold_frames
+                    and self._captured is not None
                     and self._changed_ratio(cur, self._captured)
                     >= self.cfg.swap_min_change * self._captured_area
                     and self._captured_hist is not None
