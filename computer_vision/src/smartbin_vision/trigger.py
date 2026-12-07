@@ -23,6 +23,12 @@ the classifier can look at the item instead of the chamber floor around it.
 So each item produces exactly one capture, taken after it has stopped moving
 (no motion blur), and nothing fires while the chamber is empty.
 
+Early decision: while MOVING, `early_ok` says the item has almost stopped (change since the
+previous frame below `early_max_motion`) and does not touch the ROI border (no arm). The
+pipeline may then classify and call `capture_now` before the item is fully still. The item
+may still settle a little afterwards: the view it settles into becomes the new reference for
+the swap check, so a settling item is not counted twice.
+
 The empty-chamber background is learned only once the view has been still for
 `stable_frames` frames (a hand or a person moving at start-up is not taken as "empty").
 It is not fixed afterwards:
@@ -92,6 +98,9 @@ class ItemTrigger:
         self._captured_hist: np.ndarray | None = None
         self._edge_count = 0  # stable frames skipped because the change touches the border
         self.arm_in_view = False  # last stable frame was skipped for that reason
+        self.early_ok = False  # MOVING, item almost still, not on the border: may decide early
+        self._settling = False  # captured early: re-anchor once the item lies still
+        self._settle_count = 0
 
     @property
     def ready(self) -> bool:
@@ -129,8 +138,15 @@ class ItemTrigger:
             return False
         return True
 
+    def capture_now(self, chamber: np.ndarray) -> None:
+        """Early decision taken by the pipeline: count this item now (as if it had fired)."""
+        self._capture(_prep(chamber), chamber)
+        self._settling, self._settle_count = True, 0
+
     def _capture(self, cur: np.ndarray, chamber: np.ndarray) -> bool:
         self.state = State.WAIT_CLEAR
+        self.early_ok = False
+        self._settling = False
         self._captured = cur
         self._captured_hist = self._item_hist(chamber)
         self._captured_area = max(self.last_change, self.cfg.min_changed_ratio)
@@ -213,10 +229,9 @@ class ItemTrigger:
 
         self.last_change = self._changed_ratio(cur, self._background)
         present = self.last_change >= self.cfg.min_changed_ratio
-        still = (
-            self._prev is not None
-            and self._changed_ratio(cur, self._prev) < self.cfg.min_changed_ratio / 2
-        )
+        motion = 1.0 if self._prev is None else self._changed_ratio(cur, self._prev)
+        still = motion < self.cfg.min_changed_ratio / 2
+        self.early_ok = False
 
         if self.state == State.EMPTY:
             if present:
@@ -228,6 +243,8 @@ class ItemTrigger:
                 self._background = cv2.convertScaleAbs(self._background_f)
 
         elif self.state == State.MOVING:
+            if present and motion < self.cfg.early_max_motion:
+                self.early_ok = not self._touches_edge(cur)
             if not present:
                 self.state = State.EMPTY  # something passed through without stopping
             elif still:
@@ -242,6 +259,15 @@ class ItemTrigger:
             if not present:
                 self.state = State.EMPTY
                 self._old_empty = None  # the current background is confirmed empty
+            elif self._settling:
+                # Decided early: wait until the item lies still, then use that view as the
+                # reference for the swap check (no second message for the same item).
+                self._settle_count = self._settle_count + 1 if still else 0
+                if self._settle_count >= self.cfg.stable_frames:
+                    self._captured = cur
+                    self._captured_hist = self._item_hist(chamber)
+                    self._captured_area = max(self.last_change, self.cfg.min_changed_ratio)
+                    self._settling = False
             else:
                 swapped = (
                     self._captured is not None

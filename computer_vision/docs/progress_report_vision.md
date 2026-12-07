@@ -104,6 +104,19 @@ default rule instead of opening a wrong gate.
 **Speed:** ONNX model 5 ms per image on CPU (MacBook M4), ~20 ms with TTA; whole pipeline
 per item 15–143 ms in the live test (target < 1 s).
 
+**Early decision (6 Dec).** Most of the time from "item seen" to "message sent" was spent
+waiting for the item to lie fully still (6 frames). Now the item is also classified while it
+settles; if 2 frames in a row agree with at least the class threshold **+ 0.05**, the result is
+sent at once, otherwise the normal path decides. On the test split with motion blur this
+decides ~61 % of items early with unchanged quality (right 83.2 vs 83.1 %, confident wrong 17
+vs 17 of 1,302); without the extra margin it would add 1–4 confident mistakes, and deciding
+while the item is still falling fast (strong blur) doubles them, so it is not done.
+Simulated drop at 30 fps: first sight → message **~0.35 s → 0.20 s** for sure items,
+hand-placed item 0.65 → 0.50 s; unsure items unchanged. One message per item is kept (an item
+that rolls on after an early decision is not counted twice). To confirm in the live test.
+The backend currently waits up to 1 s for the metal sensor on every non-metal item — the
+largest remaining delay (backend setting `sensor_wait_seconds`).
+
 **Mock-bin live test** *(live test, 11 of 20 items: 7 plastic, 2 paper, 2 metal)*: right 6,
 `uncertain` 4, wrong 1 → **10/11 right or `uncertain` (90.9 %)**; the one mistake was a plastic
 item → paper 0.86 (sent to the paper bin, no wrong gate opened). Metal never confidently wrong,

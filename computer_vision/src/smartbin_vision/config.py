@@ -81,6 +81,7 @@ class TriggerConfig:
     swap_max_similarity: float = 0.85
     min_brightness: float = 20.0
     edge_wait_frames: int = 45
+    early_max_motion: float = 0.02
 
 
 @dataclass(frozen=True)
@@ -94,6 +95,9 @@ class ModelConfig:
     class_thresholds: dict[str, float] = field(default_factory=dict)
     item_margin: float = 0.15
     tta: bool = False
+    live_label_every: int = 3
+    early_frames: int = 2
+    early_margin: float = 0.05
 
 
 @dataclass(frozen=True)
