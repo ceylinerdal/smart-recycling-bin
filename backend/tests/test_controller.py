@@ -104,3 +104,14 @@ def test_test_mode_label_prompt_does_not_block_the_serial_thread(tmp_path, monke
             break
         time.sleep(0.02)
     assert sorts(storage)[0]["true_label"] == "metal"
+
+
+def test_response_time_is_logged(tmp_path: Path) -> None:
+    controller, storage, _ = make(tmp_path)
+    controller.handle_vision_result(FakeResult(item_id=1, label="paper", latency_ms=30.0))
+    response_ms = sorts(storage)[0]["response_ms"]
+    # vision's 30 ms + the backend's 50 ms wait for the metal sensor
+    assert 30.0 + 40 <= response_ms < 30.0 + 1000
+    metrics = storage.compute_metrics()
+    assert metrics["response_ms_median"] == response_ms
+    assert metrics["within_2s_rate"] == 1.0

@@ -87,13 +87,30 @@ The serial protocol with the Arduino is in `firmware/README.md`.
 SQLite file `backend/data/smartbin.db`, two tables:
 
 - `sorts`: one row per item: time, vision label, confidence and per-class probabilities,
-  model version, metal sensor result, final bin, reason, mismatch flag, and the true label
-  if it was entered in `--test-mode`.
+  model version, metal sensor result, final bin, reason, mismatch flag, the true label
+  if it was entered in `--test-mode`, and `response_ms` (below).
 - `fill_levels`: metal / plastic / paper bin fill in percent, from the Arduino's `DOLULUK`
   messages (about every 2 s).
 
 `--export-csv` prints the metrics: accuracy and wrong-gate rate (only sorts with a true
-label count), and how often vision and the metal sensor agreed.
+label count), how often vision and the metal sensor agreed, and the response time.
+
+### Response time
+
+Every sort with a camera result gets `response_ms`, logged automatically:
+
+```
+response_ms = vision latency_ms (item seen -> label)
+            + backend time (label received -> metal-sensor wait -> command sent to the Arduino)
+```
+
+It is also printed in each log line (`response=1040ms`). The metrics show the median,
+the maximum and `within_2s_rate`, the share of sorts at or under the project target of
+2 s. Sorts from the metal sensor alone have no camera result and no `response_ms`.
+Most of the backend time is the metal-sensor wait (`sensor_wait_seconds`). The time the
+gate servo takes to move after the command is not included.
+Databases made before this column existed get it added on the next start; their old rows
+stay empty.
 
 ## Files
 

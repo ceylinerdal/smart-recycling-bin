@@ -34,7 +34,8 @@ class Storage:
                     final_bin TEXT NOT NULL,
                     reason TEXT NOT NULL,
                     mismatch INTEGER NOT NULL,
-                    true_label TEXT
+                    true_label TEXT,
+                    response_ms REAL
                 );
 
                 CREATE TABLE IF NOT EXISTS fill_levels (
@@ -46,6 +47,10 @@ class Storage:
                 );
                 """
             )
+            # Databases made before response_ms existed get the column added.
+            cols = {r["name"] for r in self.conn.execute("PRAGMA table_info(sorts)")}
+            if "response_ms" not in cols:
+                self.conn.execute("ALTER TABLE sorts ADD COLUMN response_ms REAL")
 
     def log_sort(
         self,
@@ -63,6 +68,7 @@ class Storage:
         mismatch: bool,
         timestamp: str | None = None,
         true_label: str | None = None,
+        response_ms: float | None = None,
     ) -> int:
         ts = timestamp or datetime.now(timezone.utc).isoformat(timespec="milliseconds")
         with self.conn:
@@ -71,8 +77,8 @@ class Storage:
                 INSERT INTO sorts (
                     timestamp, item_id, vision_label, confidence, probs_json,
                     retakes, latency_ms, model_version, metal_detected,
-                    final_bin, reason, mismatch, true_label
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    final_bin, reason, mismatch, true_label, response_ms
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     ts,
@@ -88,6 +94,7 @@ class Storage:
                     reason,
                     int(mismatch),
                     true_label,
+                    response_ms,
                 ),
             )
             return int(cur.lastrowid)
@@ -142,7 +149,11 @@ class Storage:
         vision_and_sensor = sum(
             1 for r in rows if r["metal_detected"] == 1 and r["vision_label"] == "metal"
         )
+        times = sorted(r["response_ms"] for r in rows if r["response_ms"] is not None)
         return {
+            "response_ms_median": times[len(times) // 2] if times else None,
+            "response_ms_max": times[-1] if times else None,
+            "within_2s_rate": (sum(t <= 2000 for t in times) / len(times)) if times else None,
             "total_sorts": total,
             "labeled_sorts": len(labeled),
             "accuracy": (correct / len(labeled)) if labeled else 0.0,
@@ -171,6 +182,7 @@ class Storage:
             "reason",
             "mismatch",
             "true_label",
+            "response_ms",
         ]
         with out.open("w", newline="", encoding="utf-8") as f:
             writer = csv.writer(f)

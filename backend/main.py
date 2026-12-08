@@ -57,12 +57,15 @@ class SmartBinController:
             threading.Thread(target=self._label_loop, daemon=True).start()
 
     def handle_vision_result(self, result) -> None:
+        start = time.monotonic()
         self._vision_active.set()  # before the lock, so a metal signal now is not "unsolicited"
         with self._processing_lock:
             try:
                 metal_detected = self.arduino.wait_for_metal(self.config.sensor_wait_seconds)
                 decision = decide(vision_label=result.label, metal_detected=metal_detected)
                 self.arduino.send_command(decision.arduino_command)
+                # vision's own time (item seen -> label) + the backend's (label -> command sent)
+                response_ms = (result.latency_ms or 0.0) + (time.monotonic() - start) * 1000.0
                 m_pct, p_pct, k_pct = self.arduino.get_fill_levels(last_bin=decision.final_bin)
 
                 sort_id = self.storage.log_sort(
@@ -78,6 +81,7 @@ class SmartBinController:
                     reason=decision.reason,
                     mismatch=decision.mismatch,
                     timestamp=result.timestamp,
+                    response_ms=response_ms,
                 )
                 self.storage.log_fill_level(m_pct, p_pct, k_pct)
                 self._last_non_metal_sort = (
@@ -85,13 +89,15 @@ class SmartBinController:
                 )
 
                 self.logger.info(
-                    "item=%s vision=%s(%.2f) metal=%s bin=%s mismatch=%s fill=(%d,%d,%d)",
+                    "item=%s vision=%s(%.2f) metal=%s bin=%s mismatch=%s "
+                    "response=%.0fms fill=(%d,%d,%d)",
                     result.item_id,
                     result.label,
                     result.confidence,
                     metal_detected,
                     decision.final_bin,
                     decision.mismatch,
+                    response_ms,
                     m_pct,
                     p_pct,
                     k_pct,

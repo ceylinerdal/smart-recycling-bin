@@ -49,3 +49,33 @@ def test_storage_logging_metrics_and_csv(tmp_path: Path) -> None:
     lines = csv_file.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 3
     storage.close()
+
+def test_old_database_gets_the_response_ms_column(tmp_path: Path) -> None:
+    import sqlite3
+
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.execute(
+        "CREATE TABLE sorts (id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT NOT NULL,"
+        " item_id INTEGER, vision_label TEXT, confidence REAL, probs_json TEXT,"
+        " retakes INTEGER, latency_ms REAL, model_version TEXT,"
+        " metal_detected INTEGER NOT NULL, final_bin TEXT NOT NULL, reason TEXT NOT NULL,"
+        " mismatch INTEGER NOT NULL, true_label TEXT)"
+    )
+    conn.execute(
+        "INSERT INTO sorts (timestamp, metal_detected, final_bin, reason, mismatch)"
+        " VALUES ('2026-12-01T10:00:00.000+00:00', 0, 'paper', 'vision_paper', 0)"
+    )
+    conn.commit()
+    conn.close()
+
+    storage = Storage(db)  # adds the column, keeps the old row
+    storage.log_sort(
+        item_id=2, vision_label="plastic", confidence=0.95, probs=None, retakes=0,
+        latency_ms=20.0, model_version="x", metal_detected=False, final_bin="plastic",
+        reason="vision_plastic", mismatch=False, response_ms=1200.0,
+    )
+    metrics = storage.compute_metrics()
+    assert metrics["total_sorts"] == 2
+    assert metrics["response_ms_median"] == 1200.0  # the old row has none and is skipped
+    storage.close()
