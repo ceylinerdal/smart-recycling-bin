@@ -51,6 +51,8 @@ class SmartBinController:
         self._last_metal_log_ts = 0.0
         # (sort_id, time the backend stopped waiting) of the last non-metal sort
         self._last_non_metal_sort: tuple[int, float] | None = None
+        # (sort_id, time) of the last sort the metal sensor logged without a camera result
+        self._last_sensor_only_sort: tuple[int, float] | None = None
         # Test-mode labels are asked on their own thread, never on the serial thread.
         self._label_queue: queue.Queue[int] = queue.Queue()
         if test_mode:
@@ -61,52 +63,77 @@ class SmartBinController:
         self._vision_active.set()  # before the lock, so a metal signal now is not "unsolicited"
         with self._processing_lock:
             try:
-                metal_detected = self.arduino.wait_for_metal(self.config.sensor_wait_seconds)
-                decision = decide(vision_label=result.label, metal_detected=metal_detected)
-                self.arduino.send_command(decision.arduino_command)
-                # vision's own time (item seen -> label) + the backend's (label -> command sent)
-                response_ms = (result.latency_ms or 0.0) + (time.monotonic() - start) * 1000.0
-                m_pct, p_pct, k_pct = self.arduino.get_fill_levels(last_bin=decision.final_bin)
-
-                sort_id = self.storage.log_sort(
-                    item_id=result.item_id,
-                    vision_label=result.label,
-                    confidence=result.confidence,
-                    probs=result.probs,
-                    retakes=result.retakes,
-                    latency_ms=result.latency_ms,
-                    model_version=result.model_version,
-                    metal_detected=metal_detected,
-                    final_bin=decision.final_bin,
-                    reason=decision.reason,
-                    mismatch=decision.mismatch,
-                    timestamp=result.timestamp,
-                    response_ms=response_ms,
+                self._process_vision_result(result, start)
+            except Exception:
+                # An error with one item (e.g. "database is locked") must not stop the
+                # camera pipeline: log it and go on with the next item.
+                self.logger.exception(
+                    "Error while handling item %s", getattr(result, "item_id", None)
                 )
-                self.storage.log_fill_level(m_pct, p_pct, k_pct)
-                self._last_non_metal_sort = (
-                    None if metal_detected else (sort_id, time.monotonic())
-                )
-
-                self.logger.info(
-                    "item=%s vision=%s(%.2f) metal=%s bin=%s mismatch=%s "
-                    "response=%.0fms fill=(%d,%d,%d)",
-                    result.item_id,
-                    result.label,
-                    result.confidence,
-                    metal_detected,
-                    decision.final_bin,
-                    decision.mismatch,
-                    response_ms,
-                    m_pct,
-                    p_pct,
-                    k_pct,
-                )
-
-                if self.test_mode:
-                    self._label_queue.put(sort_id)
             finally:
                 self._vision_active.clear()
+
+    def _process_vision_result(self, result, start: float) -> None:
+        metal_detected = self.arduino.wait_for_metal(
+            self.config.sensor_wait_seconds, grace=self.config.early_metal_window_seconds
+        )
+        decision = decide(vision_label=result.label, metal_detected=metal_detected)
+        self.arduino.send_command(decision.arduino_command)
+        # vision's own time (item seen -> label) + the backend's (label -> command sent)
+        response_ms = (result.latency_ms or 0.0) + (time.monotonic() - start) * 1000.0
+        m_pct, p_pct, k_pct = self.arduino.get_fill_levels(last_bin=decision.final_bin)
+
+        vision_fields = dict(
+            item_id=result.item_id,
+            vision_label=result.label,
+            confidence=result.confidence,
+            probs=result.probs,
+            retakes=result.retakes,
+            latency_ms=result.latency_ms,
+            model_version=result.model_version,
+            reason=decision.reason,
+            mismatch=decision.mismatch,
+            response_ms=response_ms,
+        )
+        early = self._last_sensor_only_sort
+        self._last_sensor_only_sort = None
+        attached = (
+            metal_detected
+            and early is not None
+            and start - early[1] <= self.config.early_metal_window_seconds
+        )
+        if attached:
+            # The item passed the metal sensor before vision answered and the sensor
+            # already logged it: add the camera result to that row, add none.
+            sort_id = early[0]
+            self.storage.attach_vision(sort_id, **vision_fields)
+        else:
+            sort_id = self.storage.log_sort(
+                **vision_fields,
+                metal_detected=metal_detected,
+                final_bin=decision.final_bin,
+                timestamp=result.timestamp,
+            )
+        self.storage.log_fill_level(m_pct, p_pct, k_pct)
+        self._last_non_metal_sort = None if metal_detected else (sort_id, time.monotonic())
+
+        self.logger.info(
+            "item=%s vision=%s(%.2f) metal=%s bin=%s mismatch=%s "
+            "response=%.0fms fill=(%d,%d,%d)",
+            result.item_id,
+            result.label,
+            result.confidence,
+            metal_detected,
+            decision.final_bin,
+            decision.mismatch,
+            response_ms,
+            m_pct,
+            p_pct,
+            k_pct,
+        )
+
+        if self.test_mode and not attached:  # an attached row was already queued
+            self._label_queue.put(sort_id)
 
     def handle_unsolicited_metal(self) -> None:
         if self._vision_active.is_set():
@@ -146,6 +173,7 @@ class SmartBinController:
                 mismatch=decision.mismatch,
             )
             self.storage.log_fill_level(m_pct, p_pct, k_pct)
+            self._last_sensor_only_sort = (sort_id, now)
             self.logger.info("metal_sensor_only sort_id=%d bin=%s", sort_id, decision.final_bin)
 
             if self.test_mode:

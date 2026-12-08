@@ -115,3 +115,37 @@ def test_response_time_is_logged(tmp_path: Path) -> None:
     metrics = storage.compute_metrics()
     assert metrics["response_ms_median"] == response_ms
     assert metrics["within_2s_rate"] == 1.0
+
+
+def test_metal_just_before_the_result_is_one_row_not_two(tmp_path: Path) -> None:
+    controller, storage, link = make(tmp_path)
+    link.parse_line("SENSOR,METAL")  # the can reaches the sensor before vision answers
+    time.sleep(0.1)
+    controller.handle_vision_result(FakeResult(item_id=1, label="metal"))
+
+    rows = sorts(storage)
+    assert len(rows) == 1
+    assert rows[0]["final_bin"] == "metal"
+    assert rows[0]["vision_label"] == "metal"
+    assert rows[0]["reason"] == "sensor_metal"
+    assert rows[0]["response_ms"] is not None
+
+
+def test_an_error_with_one_item_does_not_stop_the_next(tmp_path: Path, monkeypatch) -> None:
+    import sqlite3
+
+    controller, storage, link = make(tmp_path)
+    real_log_sort = storage.log_sort
+    calls = []
+
+    def flaky_log_sort(**kw):
+        calls.append(kw["item_id"])
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real_log_sort(**kw)
+
+    monkeypatch.setattr(storage, "log_sort", flaky_log_sort)
+    controller.handle_vision_result(FakeResult(item_id=1, label="plastic"))  # must not raise
+    controller.handle_vision_result(FakeResult(item_id=2, label="plastic"))
+    assert [r["item_id"] for r in sorts(storage)] == [2]
+    assert link.sent == ["P", "P"]  # both items were still sorted

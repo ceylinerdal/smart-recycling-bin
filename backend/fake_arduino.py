@@ -12,7 +12,7 @@ class FakeArduino:
     def start(self) -> None:
         return None
 
-    def wait_for_metal(self, timeout: float) -> bool:
+    def wait_for_metal(self, timeout: float, grace: float = 0.3) -> bool:
         return self.force_metal
 
     def send_command(self, cmd: str | None) -> None:

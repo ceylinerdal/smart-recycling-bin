@@ -22,3 +22,39 @@ def test_parse_metal_and_fill_levels() -> None:
     link.parse_line("DOLULUK,22,32,42")
     assert link.get_fill_levels() == (22, 30, 40)
     assert len(fill_updates) == 3
+
+def test_read_thread_survives_an_error_in_a_callback() -> None:
+    import sqlite3
+    import time
+
+    class FakeSerial:
+        is_open = True
+
+        def __init__(self) -> None:
+            self.lines = [b"DOLULUK,10,20,30\n", b"DOLULUK,11,21,31\n", b"SENSOR,METAL\n"]
+
+        def readline(self) -> bytes:
+            time.sleep(0.01)
+            return self.lines.pop(0) if self.lines else b""
+
+        def close(self) -> None:
+            pass
+
+    seen = []
+
+    def failing_fill(m, p, k):
+        seen.append("fill")
+        raise sqlite3.OperationalError("database is locked")
+
+    link = ArduinoLink(
+        port="MOCK", on_fill_update=failing_fill, on_metal_event=lambda: seen.append("metal")
+    )
+    link._serial = FakeSerial()
+    link.start()
+    try:
+        time.sleep(0.3)
+        assert link._thread.is_alive()
+        assert seen == ["fill", "fill", "metal"]  # kept reading after each error
+    finally:
+        link._serial.is_open = False
+        link.close()

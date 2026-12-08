@@ -1,21 +1,38 @@
 from __future__ import annotations
 
 import csv
+import functools
 import json
 import sqlite3
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+
+def _locked(method):
+    """One thread at a time on the shared connection. The serial thread (fill levels),
+    the vision thread (sorts) and the test-mode label thread all write through it, and
+    sqlite3 transactions from two threads at once fail or lose rows."""
+
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock:
+            return method(self, *args, **kwargs)
+
+    return wrapper
 
 
 class Storage:
     def __init__(self, db_path: str | Path = "backend/data/smartbin.db") -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._lock = threading.RLock()
         self.conn = sqlite3.connect(self.db_path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self._init_tables()
 
+    @_locked
     def _init_tables(self) -> None:
         with self.conn:
             self.conn.executescript(
@@ -52,6 +69,7 @@ class Storage:
             if "response_ms" not in cols:
                 self.conn.execute("ALTER TABLE sorts ADD COLUMN response_ms REAL")
 
+    @_locked
     def log_sort(
         self,
         *,
@@ -99,6 +117,7 @@ class Storage:
             )
             return int(cur.lastrowid)
 
+    @_locked
     def update_true_label(self, sort_id: int, true_label: str) -> None:
         with self.conn:
             self.conn.execute(
@@ -106,6 +125,7 @@ class Storage:
                 (true_label, sort_id),
             )
 
+    @_locked
     def mark_late_metal(self, sort_id: int) -> None:
         """The metal sensor fired after the backend stopped waiting: the metal
         gate opened on its own, so this item went to the metal bin."""
@@ -120,6 +140,49 @@ class Storage:
                 (sort_id,),
             )
 
+    @_locked
+    def attach_vision(
+        self,
+        sort_id: int,
+        *,
+        item_id: int | None,
+        vision_label: str | None,
+        confidence: float | None,
+        probs: dict[str, float] | None,
+        retakes: int | None,
+        latency_ms: float | None,
+        model_version: str | None,
+        reason: str,
+        mismatch: bool,
+        response_ms: float | None,
+    ) -> None:
+        """Add the camera result to a sort the metal sensor logged a moment earlier,
+        so one item stays one row."""
+        with self.conn:
+            self.conn.execute(
+                """
+                UPDATE sorts
+                SET item_id = ?, vision_label = ?, confidence = ?, probs_json = ?,
+                    retakes = ?, latency_ms = ?, model_version = ?, reason = ?,
+                    mismatch = ?, response_ms = ?
+                WHERE id = ?
+                """,
+                (
+                    item_id,
+                    vision_label,
+                    confidence,
+                    json.dumps(probs) if probs is not None else None,
+                    retakes,
+                    latency_ms,
+                    model_version,
+                    reason,
+                    int(mismatch),
+                    response_ms,
+                    sort_id,
+                ),
+            )
+
+    @_locked
     def log_fill_level(
         self, metal_pct: int, plastic_pct: int, paper_pct: int, timestamp: str | None = None
     ) -> int:
@@ -134,6 +197,7 @@ class Storage:
             )
             return int(cur.lastrowid)
 
+    @_locked
     def compute_metrics(self) -> dict[str, Any]:
         rows = self.conn.execute("SELECT * FROM sorts").fetchall()
         total = len(rows)
@@ -163,6 +227,7 @@ class Storage:
             "sensor_and_vision_metal_agree": vision_and_sensor,
         }
 
+    @_locked
     def export_sorts_csv(self, output_path: str | Path) -> Path:
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -191,5 +256,6 @@ class Storage:
                 writer.writerow([r[h] for h in headers])
         return out
 
+    @_locked
     def close(self) -> None:
         self.conn.close()

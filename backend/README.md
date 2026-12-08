@@ -77,8 +77,17 @@ In `backend/config.py`:
   (`reason = sensor_metal_late`) and the log warns. If you see this warning often, raise
   `sensor_wait_seconds`.
 
+- `early_metal_window_seconds` (0.3): a metal signal that arrives this long *before* the
+  camera result (the item reached the sensor before vision answered) also belongs to that
+  item. It stays one row: the camera result is added to the row the sensor started.
+
 A metal signal with no camera result (for example when the face guard dropped the frames)
 is logged on its own (`reason = sensor_metal_no_vision`).
+
+If handling one item or one Arduino line fails (for example "database is locked"), the
+error is logged with its traceback and the backend goes on with the next one; the camera
+pipeline and the serial reading keep running. Database writes from the serial thread,
+the camera thread and the test-mode label prompt are serialised with one lock.
 
 The serial protocol with the Arduino is in `firmware/README.md`.
 

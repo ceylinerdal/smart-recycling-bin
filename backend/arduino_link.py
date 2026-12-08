@@ -12,7 +12,7 @@ import serial
 
 class ArduinoInterface(Protocol):
     def start(self) -> None: ...
-    def wait_for_metal(self, timeout: float) -> bool: ...
+    def wait_for_metal(self, timeout: float, grace: float = 0.3) -> bool: ...
     def send_command(self, cmd: str | None) -> None: ...
     def get_fill_levels(self, last_bin: str | None = None) -> tuple[int, int, int]: ...
     def close(self) -> None: ...
@@ -84,12 +84,19 @@ class ArduinoLink:
                 if not raw:
                     continue
                 line = raw.decode("utf-8", errors="ignore").strip()
-                if line:
-                    self.parse_line(line)
             except (serial.SerialException, OSError) as exc:
                 self.logger.error("Serial read error: %s", exc)
                 self._disconnect()
                 time.sleep(self.reconnect_delay)
+                continue
+            if not line:
+                continue
+            try:
+                self.parse_line(line)
+            except Exception:
+                # A failing callback (e.g. "database is locked") must not end this
+                # thread, or metal signals and fill levels stop arriving for good.
+                self.logger.exception("Error while handling Arduino line %r", line)
 
     def parse_line(self, line: str) -> None:
         normalized = line.replace(":", ",").upper()

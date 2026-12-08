@@ -17,3 +17,6 @@ class BackendConfig:
     # A SENSOR,METAL this soon after the backend stopped waiting still belongs
     # to that item (it slid slowly); it updates the item instead of adding one.
     late_metal_window_seconds: float = 2.0
+    # A SENSOR,METAL up to this long BEFORE the camera result belongs to that item
+    # (the item reached the sensor before vision answered, ~0.2 s).
+    early_metal_window_seconds: float = 0.3

@@ -79,3 +79,41 @@ def test_old_database_gets_the_response_ms_column(tmp_path: Path) -> None:
     assert metrics["total_sorts"] == 2
     assert metrics["response_ms_median"] == 1200.0  # the old row has none and is skipped
     storage.close()
+
+
+def test_two_threads_writing_at_once_lose_nothing(tmp_path: Path) -> None:
+    import threading
+
+    storage = Storage(tmp_path / "threads.db")
+    errors = []
+
+    def fills() -> None:  # like the serial thread
+        for _ in range(300):
+            try:
+                storage.log_fill_level(1, 2, 3)
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+    def sorts() -> None:  # like the vision thread
+        for i in range(300):
+            try:
+                storage.log_sort(
+                    item_id=i, vision_label="paper", confidence=0.9, probs=None, retakes=0,
+                    latency_ms=1.0, model_version="m", metal_detected=False,
+                    final_bin="paper", reason="vision_paper", mismatch=False,
+                )
+            except Exception as exc:  # noqa: BLE001
+                errors.append(exc)
+
+    threads = [threading.Thread(target=fills), threading.Thread(target=sorts)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+
+    assert errors == []
+    counts = storage.conn.execute(
+        "SELECT (SELECT COUNT(*) FROM sorts), (SELECT COUNT(*) FROM fill_levels)"
+    ).fetchone()
+    assert tuple(counts) == (300, 300)
+    storage.close()
