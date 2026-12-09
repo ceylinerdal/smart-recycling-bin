@@ -52,6 +52,9 @@ trigger:
                            # an item lying on the border is taken after this many frames (~1.5 s)
   early_max_motion: 0.02   # early decision only while the item has (almost) stopped: share of
                            # ROI pixels changed since the previous frame (falling = blurred = no)
+  removed_max_ratio: 0.5   # changed area whose colour difference to the floor around it fell
+                           # below this share of what it was in the background = something
+                           # that lay there was taken away (no photo, floor relearned)
 
 model:
   path: models/classifier.onnx

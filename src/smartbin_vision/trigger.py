@@ -44,6 +44,11 @@ It is not fixed afterwards:
   The previous empty background is remembered: if the view later matches it again (the
   item that stayed was taken away), the trigger goes back to it quietly instead of
   counting the bare chamber as a new item.
+- if something lay in the chamber when the background was learned (start-up with an item
+  inside), taking it away leaves a changed area that now looks like the floor around it
+  but did not before. That is "taken away", not an item: the bare view becomes the
+  background and nothing fires (live 9 Dec: empty floor had been sent as "paper 0.98").
+  Colours are compared, not texture, so a plain sheet on a wrinkled floor is still an item.
 """
 
 from __future__ import annotations
@@ -133,6 +138,22 @@ class ItemTrigger:
         mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
         border = np.concatenate([mask[0], mask[-1], mask[1:-1, 0], mask[1:-1, -1]])
         return float(border.mean()) >= self.cfg.min_changed_ratio
+
+    def _taken_away(self, cur: np.ndarray) -> bool:
+        """True if the changed area now looks like the floor around it but did not in the
+        background: something that lay there at start-up was removed (no new item)."""
+        if self._background is None:
+            return False
+        mask = (_diff(cur, self._background) > self.cfg.diff_threshold).astype(np.uint8)
+        mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        ring = cv2.dilate(mask, np.ones((15, 15), np.uint8)) - mask
+        inside, around = mask.astype(bool), ring.astype(bool)
+        if not inside.any() or around.sum() < inside.sum() * 0.1:
+            return False  # whole view changed (camera moved): the relearn rule handles it
+        floor = cur[around].mean(axis=0)
+        now = float(np.abs(cur[inside].mean(axis=0) - floor).max())
+        before = float(np.abs(self._background[inside].mean(axis=0) - floor).max())
+        return before >= self.cfg.diff_threshold and now < self.cfg.removed_max_ratio * before
 
     def _may_fire(self, cur: np.ndarray) -> bool:
         """Called when the view is stable enough to capture. False (wait) while an arm is in
@@ -250,12 +271,18 @@ class ItemTrigger:
 
         elif self.state == State.MOVING:
             if present and motion < self.cfg.early_max_motion:
-                self.early_ok = not self._touches_edge(cur)
+                self.early_ok = not self._touches_edge(cur) and not self._taken_away(cur)
             if not present:
                 self.state = State.EMPTY  # something passed through without stopping
             elif still:
                 self._stable_count += 1
                 if self._stable_count >= self.cfg.stable_frames and self._may_fire(cur):
+                    if self._taken_away(cur):
+                        log.info("something that lay there was taken away - floor relearned")
+                        self._use_background(cur)
+                        self._old_empty = None
+                        self._prev = cur
+                        return False
                     return self._capture(cur, chamber)
             else:
                 self._stable_count = 0

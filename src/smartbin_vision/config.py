@@ -83,6 +83,7 @@ class TriggerConfig:
     edge_wait_frames: int = 45
     early_max_motion: float = 0.02
     swap_hold_frames: int = 90
+    removed_max_ratio: float = 0.5
 
 
 @dataclass(frozen=True)
