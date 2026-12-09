@@ -169,3 +169,38 @@ def test_trigger_sees_coloured_item_on_floor_of_same_brightness(trigger_cfg):
     t = ItemTrigger(trigger_cfg)
     t.set_background(floor)
     assert sum(t.update(f) for f in [floor] * 3 + [item] * 8) == 1
+
+
+def test_trigger_item_lying_at_start_up_is_not_counted_when_taken_away(trigger_cfg, helpers):
+    """Something lay on the floor while the background was learned: taking it away must not
+    count the bare floor as an item (live 9 Dec: empty floor sent as "paper 0.98")."""
+    t = ItemTrigger(trigger_cfg)
+    for _ in range(8):
+        t.update(helpers.item())  # learned with the item in it
+    assert t.ready
+    fired = [t.update(helpers.empty()) for _ in range(20)]
+    assert sum(fired) == 0
+    assert t.state == State.EMPTY
+
+
+def test_trigger_next_item_is_caught_after_a_start_up_item_was_taken_away(trigger_cfg, helpers):
+    t = ItemTrigger(trigger_cfg)
+    for _ in range(8):
+        t.update(helpers.item())
+    for _ in range(20):
+        t.update(helpers.empty())
+    # the same kind of item put back is a real new item now
+    assert sum(t.update(f) for f in [helpers.item()] * 8) == 1
+
+
+def test_trigger_plain_item_on_textured_floor_is_still_an_item(trigger_cfg):
+    """A flat sheet covering a wrinkled / patterned floor makes the view plainer, but it does
+    not look like the floor around it: it is an item, not something taken away."""
+    rng = np.random.default_rng(1)
+    floor = np.full((480, 640, 3), (150, 90, 60), dtype=np.uint8)  # blue-ish cloth
+    floor = np.clip(floor + rng.integers(-30, 30, (480, 640, 1)), 0, 255).astype(np.uint8)
+    sheet = floor.copy()
+    sheet[180:320, 240:420] = (235, 235, 235)
+    t = ItemTrigger(trigger_cfg)
+    t.set_background(floor)
+    assert sum(t.update(f) for f in [floor] * 3 + [sheet] * 8) == 1
