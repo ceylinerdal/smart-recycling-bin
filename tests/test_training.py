@@ -79,6 +79,9 @@ def test_train_export_and_onnx_inference(tmp_path):
     meta = json.loads((tmp_path / "models" / "classifier.json").read_text(encoding="utf-8"))
     assert meta["parity"]["agree"] == meta["parity"]["n_images"] > 0
     assert meta["parity"]["max_prob_diff"] < 1e-3
+    from smartbin_vision.classifier import model_files_problem
+
+    assert model_files_problem(onnx_path) is None  # export stores the hash of the .onnx it wrote
     clf = OnnxClassifier(onnx_path)
     assert clf.providers[-1] == "CPUExecutionProvider"
     probs = clf.predict(np.zeros((96, 128, 3), np.uint8))

@@ -62,3 +62,33 @@ def test_tta_averages_four_views_in_one_batch():
     assert abs(sum(averaged.values()) - 1) < 1e-6
     assert averaged["paper"] > averaged["plastic"]  # views 0 and 3 favour paper
     assert abs(averaged["plastic"] - averaged["metal"]) < 1e-9
+
+
+def test_model_files_problem_detects_a_stale_onnx(tmp_path):
+    import json
+
+    from smartbin_vision.classifier import file_sha256, model_files_problem
+
+    onnx = tmp_path / "classifier.onnx"
+    meta = tmp_path / "classifier.json"
+    onnx.write_bytes(b"model A")
+    assert model_files_problem(onnx) == "classifier.json missing next to classifier.onnx"
+
+    meta.write_text(json.dumps({"classes": ["paper"], "onnx_sha256": file_sha256(onnx)}))
+    assert model_files_problem(onnx) is None
+
+    onnx.write_bytes(b"model B")  # an older/newer .onnx copied next to this .json
+    problem = model_files_problem(onnx)
+    assert problem is not None and "does not match" in problem
+
+
+def test_model_files_problem_accepts_metadata_without_hash(tmp_path):
+    import json
+
+    from smartbin_vision.classifier import model_files_problem
+
+    onnx = tmp_path / "classifier.onnx"
+    onnx.write_bytes(b"model exported before the check")
+    (tmp_path / "classifier.json").write_text(json.dumps({"classes": ["paper"]}))
+    assert model_files_problem(onnx) is None
+    assert model_files_problem(tmp_path / "missing.onnx") == "missing.onnx missing"
