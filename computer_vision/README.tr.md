@@ -32,6 +32,8 @@ computer_vision/models/classifier.onnx   eğitilmiş model (git'e girmez, ~16 MB
 computer_vision/models/classifier.json   sınıf sırası, giriş boyutu, model sürümü
 ```
 Dosyalar yoksa `classify()`, nereye konmaları gerektiğini söyleyen bir `FileNotFoundError` verir.
+İki dosyayı **her zaman aynı export'tan** kopyalayın: `.json` kendi `.onnx` dosyasının SHA-256'sını
+tutar; farklıysa `smartbin doctor` (veya başlangıçta bir uyarı) `MISMATCH` bildirir.
 
 ### Örnek
 **Takım reposunun kökünden** çalıştırın (`computer_vision` böylece import edilebilir):

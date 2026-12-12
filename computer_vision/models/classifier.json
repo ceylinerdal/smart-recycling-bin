@@ -18,5 +18,6 @@
     "providers": [
       "CPUExecutionProvider"
     ]
-  }
+  },
+  "onnx_sha256": "5ba78d5bdfe6f9bbac6a7acf19530f87a43613dbac45b3a68e8adcf95d7e891d"
 }

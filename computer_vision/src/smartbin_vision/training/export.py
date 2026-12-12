@@ -1,6 +1,6 @@
 """Export the trained checkpoint to ONNX and prove it gives the same answers as PyTorch.
 
-Writes models/classifier.onnx + models/classifier.json (classes, input size, version).
+Writes models/classifier.onnx + models/classifier.json (classes, input size, version, onnx_sha256).
 
 Two parity checks:
 1. random tensors: the ONNX graph computes the same function as the torch model;
@@ -20,7 +20,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from ..classifier import OnnxClassifier, metadata_path
+from ..classifier import OnnxClassifier, file_sha256, metadata_path
 from ..io_utils import imread
 from ..preprocess import to_model_input
 from .prepare import read_manifest, resolve
@@ -120,6 +120,7 @@ def export_onnx(
         "arch": ckpt["arch"],
         "val_acc": ckpt.get("val_acc"),
         "opset": opset,
+        "onnx_sha256": file_sha256(out_path),
     }
     metadata_path(out_path).write_text(json.dumps(meta, indent=2), encoding="utf-8")
 

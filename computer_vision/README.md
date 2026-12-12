@@ -32,6 +32,8 @@ computer_vision/models/classifier.onnx   the trained model (git-ignored, ~16 MB)
 computer_vision/models/classifier.json   class order, input size, model version
 ```
 If they are missing, `classify()` raises `FileNotFoundError` saying where to put them.
+Always copy **both** files from the same export: the `.json` stores the SHA-256 of its `.onnx`,
+and `smartbin doctor` (or a warning at start-up) reports `MISMATCH` when they differ.
 
 ### Example
 Run from the **team repository root** (so that `computer_vision` can be imported):

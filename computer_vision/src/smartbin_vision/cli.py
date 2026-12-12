@@ -87,7 +87,14 @@ def cmd_doctor(args) -> int:
         ok = False
     cfg = load_config(args.config)
     model = PROJECT_ROOT / cfg.model.path
-    print(f"model: {'found' if model.exists() else 'not trained yet'} ({model})")
+    if not model.exists():
+        print(f"model: not trained yet ({model})")
+    else:
+        from .classifier import model_files_problem
+
+        problem = model_files_problem(model)
+        print(f"model: {'MISMATCH - ' + problem if problem else 'found'} ({model})")
+        ok = ok and problem is None
     return 0 if ok else 1
 
 
