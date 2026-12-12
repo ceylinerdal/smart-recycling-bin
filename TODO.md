@@ -1,4 +1,4 @@
-# TODO — vision, last 3 weeks (8 – 27 Dec 2026)
+# TODO — vision, until the presentation on 29 Dec 2026
 
 Done so far: ONNX model (public test split 95.5 % top-1), live pipeline with face guard, item
 trigger and early decision (~0.2 s per item), backend contract tested end to end with the
@@ -26,9 +26,12 @@ Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinc
 - [ ] With Abla: camera height, LED position, **light, rigid** plain floor (a soft cover moves and
       fires the trigger), metal sensor **after** the camera.
 - [ ] With Eren & Zeynep: USB webcam in the bill of materials and ordered (`docs/webcam.md`).
-- [ ] Ask Ceylin: exact dates of the final report, demo and jury.
+- [ ] Ask Ceylin: deadline of the final report (presentation is on **29 Dec**).
 
 ## Week 2 — 14–20 Dec (main work)
+- [ ] **Smoke test as early as possible (target 15–16 Dec):** whole team, one laptop, webcam +
+      backend + Arduino + UI together; drop items, gate opens, UI shows the bin. Accuracy does
+      not matter yet: the goal is to see the whole chain work once.
 - [ ] Bin (or mock bin) with top-down webcam + fixed LED; `smartbin preview` → ROI on the floor
       only → `s` (or `smartbin roi X Y W H`).
 - [ ] Empty-bin check: start empty, wait 30 s, no result expected; then start with an item lying
@@ -37,14 +40,20 @@ Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinc
       `n` per item, hands out of the photo).
 - [ ] `smartbin prepare` → `train` → `evaluate --source own` → `export` → `promote`.
 - [ ] `smartbin livetest --items 20` with pile B: 20 **distinct**, named items; `smartbin purge` after.
-- [ ] Full system test with backend + Arduino (Tolgahan, Gökdeniz, Ceylin): we measure the vision
-      side only; `sensor_wait_seconds` is the backend's setting (suggest, do not change).
 - [ ] Final numbers into the report, handover note and test plan; send to the team repo.
 
-## Week 3 — 21–27 Dec (buffer + jury)
+## Week 3 — 21–26 Dec (system tests + report)
 - [ ] Only if needed: more photos of the classes that still fail, retrain, re-test.
-- [ ] Jury: 5-minute explanation of the vision subsystem + likely questions.
+- [ ] Full system test with backend + Arduino (Tolgahan, Gökdeniz, Ceylin), 2–3 runs: we measure
+      the vision side only; `sensor_wait_seconds` is the backend's setting (suggest, do not change).
 - [ ] Final report section.
+- [ ] **26 Dec: code freeze** — after this only bug fixes; final model in the team Drive.
+
+## 27–29 Dec (rehearsal + presentation)
+- [ ] Final rehearsal of the full system on the demo laptop (model files, `smartbin doctor` ok).
+- [ ] Jury: 5-minute explanation of the vision subsystem + likely questions; everyone must be
+      able to explain the whole system.
+- [ ] **29 Dec: presentation.**
 
 ## Decided / out of scope
 - No 4th class (`other`): glass and food go to the paper bin; "future work" in the report.
