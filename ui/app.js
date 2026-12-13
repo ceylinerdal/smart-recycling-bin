@@ -13,12 +13,15 @@
     offline: { label: "Connection lost", step: null }
   };
   const steps = Array.from(document.querySelectorAll(".steps li"));
+  const waitMs = 15000;
+  const resultMs = 7000;
+  const openedAt = Date.now();
   let screenTimer;
   let currentState = "connecting";
-  let lastId = null;
+  let lastDecision;
   let lastVisionKey = "";
-  let connected = false;
-  const openedAt = Date.now();
+  let pendingSince = 0;
+  let resultUntil = 0;
 
   function show(state, title, description, bin = "") {
     clearTimeout(screenTimer);
@@ -40,17 +43,27 @@
   }
 
   function ready() {
+    resultUntil = 0;
     show("idle", "Insert an item", "Place one paper, plastic, or metal item in the opening.");
   }
 
-  function issue(title, description) {
-    show("error", title, description);
-    window.playBinFeedback("error");
+  function playFeedback(kind) {
+    try {
+      window.playBinFeedback?.(kind);
+    } catch (error) {
+      console.warn("Sound notification unavailable", error);
+    }
   }
 
-  function showDecision(record) {
-    if (!record || !Object.hasOwn(bins, record.final_bin)) {
-      issue("Bin information unavailable", "Waiting for the next sorting record.");
+  function issue(title, description, notify = true) {
+    show("error", title, description);
+    if (notify) playFeedback("error");
+  }
+
+  function showDecision(record, notify) {
+    if (!Object.hasOwn(bins, record.final_bin)) {
+      resultUntil = Infinity;
+      issue("Bin information unavailable", "Waiting for the next sorting record.", notify);
       return;
     }
     const bin = record.final_bin;
@@ -59,44 +72,71 @@
     if (record.reason === "vision_metal_without_sensor") {
       state = "notice";
       message = "The camera suggested metal. Without sensor confirmation, the system selected the paper bin.";
-    } else if (record.reason.startsWith("default_")) {
+    } else if (record.reason === "sensor_metal_late") {
+      message = "The sensor detected metal after the initial decision.";
+    } else if (typeof record.reason === "string" && record.reason.startsWith("default_")) {
       state = "notice";
       message = "The material was unclear, so the system selected the default bin.";
     } else if (record.reason === "sensor_metal" || record.reason === "sensor_metal_no_vision") {
       message = "The metal sensor detected this item.";
     }
     show(state, bins[bin] + " bin", message, bin);
-    window.playBinFeedback(state);
-    screenTimer = setTimeout(ready, 7000);
+    if (notify) playFeedback(state);
+    screenTimer = setTimeout(ready, resultUntil - Date.now());
   }
 
-  function eventKey(record) {
-    if (!record || record.item_id == null) return "";
-    return String(record.item_id) + "/" + record.timestamp;
+  function showAnalysis() {
+    const remaining = pendingSince + waitMs - Date.now();
+    if (remaining <= 0) {
+      issue("Still waiting for a result", "Check the bin before adding another item. The result will appear here when it arrives.");
+      return;
+    }
+    show("analyzing", "Analyzing item", "The camera has checked the item. The system is checking the sensor before selecting a bin.");
+    screenTimer = setTimeout(showAnalysis, remaining);
   }
 
   function updateLive({ latest, vision }) {
-    const id = latest ? latest.id : 0;
-    const key = eventKey(vision);
-    const initial = lastId === null;
-    const newDecision = initial ? latest && Date.parse(latest.timestamp) > openedAt : id > lastId;
-    const reset = !initial && id < lastId;
-    const age = vision ? Date.now() - Date.parse(vision.timestamp) : Infinity;
-    const pending = key && key !== eventKey(latest) && age >= -1000 && age < 15000;
-    const newerThanDecision = !latest || Date.parse(vision?.timestamp) > Date.parse(latest.timestamp);
-    const newVision = pending && newerThanDecision && (key !== lastVisionKey || !connected);
-    const reconnect = !connected;
-    connected = true;
-    lastId = id;
-    if (!(newDecision && newVision)) lastVisionKey = key;
+    const previous = lastDecision;
+    lastDecision = latest;
+    const initial = previous === undefined;
+    const reconnect = currentState === "offline";
+    const now = Date.now();
+    const decisionTime = Date.parse(latest?.timestamp);
+    const previousTime = Date.parse(previous?.timestamp);
+    const reset = previous && (!latest || latest.id < previous.id ||
+      (latest.id === previous.id && decisionTime < previousTime));
+    if (reset) resultUntil = 0;
 
+    // The backend copies the camera timestamp to its sorting record. An older
+    // correction must never replace the analysis of the next item.
+    if (reset || decisionTime >= pendingSince) pendingSince = 0;
+    const visionTime = Date.parse(vision?.timestamp);
+    const key = vision?.item_id != null ? vision.item_id + "/" + vision.timestamp : "";
+    const newVision = key && key !== lastVisionKey && visionTime > pendingSince &&
+      visionTime > now - waitMs && visionTime <= now + 1000 && (!latest || visionTime > decisionTime);
+    if (key) lastVisionKey = key;
+    if (newVision) {
+      pendingSince = visionTime;
+      resultUntil = 0;
+    }
+    if (pendingSince) {
+      if (newVision || reconnect) showAnalysis();
+      return;
+    }
+
+    // A late metal signal edits the latest row in place. A restarted database
+    // can also reuse the same row ID for a different item.
+    const sameItem = latest && previous && latest.id === previous.id &&
+      latest.item_id === previous.item_id && latest.timestamp === previous.timestamp;
+    // After a reset, an older row can become the last one again.
+    const newDecision = initial || reset
+      ? decisionTime > openedAt && (!previous || decisionTime > previousTime)
+      : latest && (!sameItem || latest.final_bin !== previous.final_bin);
     if (newDecision) {
-      showDecision(latest);
-    } else if (newVision && !reset) {
-      show("analyzing", "Analyzing item", "The camera has checked the item. The system is checking the sensor before selecting a bin.");
-      screenTimer = setTimeout(() => {
-        issue("Still waiting for a result", "Check the bin before adding another item. The result will appear here when it arrives.");
-      }, 15000);
+      resultUntil = now + resultMs;
+      showDecision(latest, true);
+    } else if (sameItem && resultUntil > now && (reconnect || latest.reason !== previous.reason)) {
+      showDecision(latest, false);
     } else if (initial || reconnect || reset) {
       ready();
     }
@@ -112,11 +152,11 @@
       byId("mode").textContent = "Live";
     } catch {
       if (currentState !== "offline") {
+        const wasLive = currentState !== "connecting";
         show("offline", "Sorting records unavailable", "The display will try to reconnect automatically.");
-        if (connected) window.playBinFeedback("error");
+        if (wasLive) playFeedback("error");
       }
       byId("mode").textContent = "Reconnecting";
-      connected = false;
     } finally {
       clearTimeout(timeout);
       setTimeout(poll, 400);
