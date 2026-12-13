@@ -44,7 +44,7 @@ python -m pytest backend/tests -q               # tests, no hardware needed
 |---|---|---|
 | `--port` | none (fake Arduino) | Arduino serial port, e.g. `COM3` or `/dev/ttyUSB0` |
 | `--baud` | 9600 | must match the firmware |
-| `--db` | `backend/data/smartbin.db` | SQLite database |
+| `--db` | `backend/data/smartbin.db` | SQLite database (default is fixed to the backend folder, whatever folder you start from; `ui/server.py` reads the same file) |
 | `--folder` | none | replay photos instead of the camera |
 | `--test-mode` | off | after each sort, type `p` / `l` / `m` / `x` (paper, plastic, metal, skip) |
 | `--export-csv` | none | write all sorts to a CSV file and print the metrics, then exit |

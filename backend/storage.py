@@ -9,6 +9,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from backend.config import DEFAULT_DB_PATH
+
 
 def _locked(method):
     """One thread at a time on the shared connection. The serial thread (fill levels),
@@ -24,7 +26,7 @@ def _locked(method):
 
 
 class Storage:
-    def __init__(self, db_path: str | Path = "backend/data/smartbin.db") -> None:
+    def __init__(self, db_path: str | Path = DEFAULT_DB_PATH) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.RLock()

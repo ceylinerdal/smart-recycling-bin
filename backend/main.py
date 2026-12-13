@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 from backend.arduino_link import ArduinoInterface, ArduinoLink
-from backend.config import BackendConfig
+from backend.config import DEFAULT_DB_PATH, BackendConfig
 from backend.decision import decide
 from backend.fake_arduino import FakeArduino
 from backend.storage import Storage
@@ -204,7 +204,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--baud", type=int, default=9600)
     parser.add_argument("--folder", type=str, default=None)
     parser.add_argument("--sensor-metal", action="store_true")
-    parser.add_argument("--db", type=Path, default=Path("backend/data/smartbin.db"))
+    parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
     parser.add_argument("--test-mode", action="store_true")
     parser.add_argument("--export-csv", type=Path, default=None)
     return parser

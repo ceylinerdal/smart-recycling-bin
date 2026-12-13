@@ -4,11 +4,12 @@ import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from backend.config import BACKEND_DIR
 from backend.decision import decide
 from backend.storage import Storage
 
 
-def seed(db_path: Path = Path("backend/data/sample_smartbin.db"), count: int = 40) -> None:
+def seed(db_path: Path = BACKEND_DIR / "data" / "sample_smartbin.db", count: int = 40) -> None:
     if db_path.exists():
         db_path.unlink()
 
