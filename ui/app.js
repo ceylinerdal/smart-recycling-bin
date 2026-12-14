@@ -15,10 +15,12 @@
   const steps = Array.from(document.querySelectorAll(".steps li"));
   const waitMs = 15000;
   const resultMs = 7000;
+  const earlyMetalMs = 300; // BackendConfig.early_metal_window_seconds
   const openedAt = Date.now();
   let screenTimer;
   let currentState = "connecting";
   let lastDecision;
+  let announcedSensorRow = null;
   let lastVisionKey = "";
   let pendingSince = 0;
   let resultUntil = 0;
@@ -81,7 +83,13 @@
       message = "The metal sensor detected this item.";
     }
     show(state, bins[bin] + " bin", message, bin);
-    if (notify) playFeedback(state);
+    if (notify) {
+      // Adding camera data to a sensor-only row should not play a second tone.
+      const alreadyAnnounced = record.reason === "sensor_metal" && announcedSensorRow &&
+        record.id === announcedSensorRow.id && record.timestamp === announcedSensorRow.timestamp;
+      if (!alreadyAnnounced) playFeedback(state);
+      announcedSensorRow = record.reason === "sensor_metal_no_vision" ? record : null;
+    }
     screenTimer = setTimeout(ready, resultUntil - Date.now());
   }
 
@@ -107,13 +115,17 @@
       (latest.id === previous.id && decisionTime < previousTime));
     if (reset) resultUntil = 0;
 
-    // The backend copies the camera timestamp to its sorting record. An older
-    // correction must never replace the analysis of the next item.
-    if (reset || decisionTime >= pendingSince) pendingSince = 0;
+    // When the sensor fires first, attach_vision keeps the sensor timestamp.
+    // Match the camera ID within the backend's window, since IDs can restart.
     const visionTime = Date.parse(vision?.timestamp);
+    const earlyMetal = latest?.reason === "sensor_metal" && latest.final_bin === "metal" &&
+      vision?.item_id != null && latest.item_id === vision.item_id &&
+      visionTime > decisionTime && visionTime - decisionTime <= earlyMetalMs;
+    const resolvedTime = earlyMetal ? visionTime : decisionTime;
+    if (reset || resolvedTime >= pendingSince) pendingSince = 0;
     const key = vision?.item_id != null ? vision.item_id + "/" + vision.timestamp : "";
     const newVision = key && key !== lastVisionKey && visionTime > pendingSince &&
-      visionTime > now - waitMs && visionTime <= now + 1000 && (!latest || visionTime > decisionTime);
+      visionTime > now - waitMs && visionTime <= now + 1000 && (!latest || visionTime > resolvedTime);
     if (key) lastVisionKey = key;
     if (newVision) {
       pendingSince = visionTime;
@@ -130,7 +142,7 @@
       latest.item_id === previous.item_id && latest.timestamp === previous.timestamp;
     // After a reset, an older row can become the last one again.
     const newDecision = initial || reset
-      ? decisionTime > openedAt && (!previous || decisionTime > previousTime)
+      ? resolvedTime > openedAt && (!previous || decisionTime > previousTime)
       : latest && (!sameItem || latest.final_bin !== previous.final_bin);
     if (newDecision) {
       resultUntil = now + resultMs;
