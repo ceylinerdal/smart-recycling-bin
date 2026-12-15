@@ -63,10 +63,10 @@ def _create_sample_db(db_path: Path) -> None:
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [
-                ("2026-12-15T10:00:00.000+00:00", 1, "plastic", 0.95, None, 0, 80.0, "v1", 0, "plastic", "vision_plastic", 0, "plastic", 1120.0),
-                ("2026-12-15T10:01:00.000+00:00", 2, "metal", 0.92, None, 0, 75.0, "v1", 1, "metal", "sensor_metal", 0, "metal", 1050.0),
-                ("2026-12-15T10:02:00.000+00:00", 3, "metal", 0.78, None, 1, 90.0, "v1", 0, "paper", "vision_metal_without_sensor", 1, "paper", 1210.0),
-                ("2026-12-15T10:03:00.000+00:00", 4, "plastic", 0.84, None, 0, 85.0, "v1", 1, "metal", "sensor_metal", 0, "plastic", 2200.0),
+                ("2026-12-15T10:00:00.000+00:00", 1, "plastic", 0.95, '{"plastic": 0.95, "paper": 0.03, "metal": 0.02}', 0, 80.0, "v1", 0, "plastic", "vision_plastic", 0, "plastic", 1120.0),
+                ("2026-12-15T10:01:00.000+00:00", 2, "metal", 0.92, '{"metal": 0.92, "paper": 0.05, "plastic": 0.03}', 0, 75.0, "v1", 1, "metal", "sensor_metal", 0, "metal", 1050.0),
+                ("2026-12-15T10:02:00.000+00:00", 3, "metal", 0.78, '{"metal": 0.78, "paper": 0.14, "plastic": 0.08}', 1, 90.0, "v1", 0, "paper", "vision_metal_without_sensor", 1, "paper", 1210.0),
+                ("2026-12-15T10:03:00.000+00:00", 4, "plastic", 0.84, '{"plastic": 0.84, "metal": 0.10, "paper": 0.06}', 0, 85.0, "v1", 1, "metal", "sensor_metal", 0, "plastic", 2200.0),
             ],
         )
         conn.execute(
@@ -95,6 +95,10 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual(m["response_ms_max"], 2200.0)
             self.assertAlmostEqual(m["within_2s_rate"], 0.75)
             self.assertEqual(data["fill_levels"]["latest"]["plastic_pct"], 88)
+            first_recent = data["recent_sorts"][0]
+            self.assertIn("probs_json", first_recent)
+            self.assertEqual(first_recent["model_version"], "v1")
+            self.assertEqual(first_recent["retakes"], 0)
 
     def test_http_endpoints_and_csv_export(self) -> None:
         with TemporaryDirectory() as tmp:

@@ -7,10 +7,10 @@ It reads the team backend's SQLite database (`backend/data/smartbin.db`) in **re
 ## Features
 
 - **KPI summary:** total sorts, labeled sorting accuracy vs. the `≥ 90%` project target, median response time (`response_ms`) vs. the `≤ 2.0 s` target, and sensor-fusion agreement/override/mismatch counts.
-- **Bin fill levels:** live Paper, Plastic, and Metal fill percentages from the `fill_levels` table with automatic maintenance alerts when any bin reaches `≥ 85%`.
-- **Interactive offline charts:** category distribution donut chart, decision-reason breakdown, and toggleable Response Time (`ms`) / Accuracy (`%`) trend chart.
-- **Live sort log:** filterable, searchable table of recent sorts with pause/resume polling.
-- **CSV export:** one-click download of `sorts` and `fill_levels` tables for testing and validation (`Eren` & `Zeynep`).
+- **Interactive bin fill levels:** live Paper, Plastic, and Metal fill percentages from the `fill_levels` table with automatic maintenance alerts at `≥ 85%` and click-to-filter integration with the live log.
+- **Interactive offline charts:** category distribution donut chart, clickable decision-reason breakdown, collapsible sensor-fusion rules & telemetry panel, and a 3-mode trend chart (`Response ms`, `Accuracy %`, and `Fill History %`).
+- **Live sort log & detail drawer:** filterable, searchable table (`/` shortcut) where clicking any row opens a slide-over detail drawer showing model class probabilities (`probs_json`), decision explanation, `retakes`, `latency_ms`, `response_ms`, and `model_version` (with keyboard `Esc` / arrow navigation).
+- **Theme, print & CSV export:** Dark/Light mode toggle, clean print / Save-as-PDF report layout, and one-click CSV download of `sorts` and `fill_levels` tables for testing and validation (`Eren` & `Zeynep`).
 
 ## Run with the live backend
 

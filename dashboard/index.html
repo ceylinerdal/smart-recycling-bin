@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +7,16 @@
   <title>Smart Recycling Bin · Analytics Dashboard</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="styles.css">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("p02-dashboard-theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.dataset.theme = saved;
+        }
+      } catch (e) {}
+    })();
+  </script>
   <script defer src="app.js"></script>
 </head>
 <body data-status="connecting">
@@ -19,6 +29,14 @@
     <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></symbol>
     <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
     <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 5l12 7-12 7V5z"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M6 9V4h12v5M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v6H6z"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></symbol>
   </defs></svg>
 
   <div class="shell">
@@ -40,11 +58,19 @@
           <svg class="icon" aria-hidden="true"><use id="toggle-live-icon" href="#i-pause"/></svg>
           <span id="toggle-live-label">Pause</span>
         </button>
-        <a class="btn" href="/api/export/sorts.csv" download="smartbin_sorts.csv">
+        <button id="toggle-theme" type="button" title="Switch dark or light theme" aria-label="Toggle dark mode">
+          <svg class="icon" aria-hidden="true"><use id="toggle-theme-icon" href="#i-moon"/></svg>
+          <span id="toggle-theme-label">Dark</span>
+        </button>
+        <button id="print-report" type="button" title="Print or save dashboard report as PDF">
+          <svg class="icon" aria-hidden="true"><use href="#i-print"/></svg>
+          <span>Print</span>
+        </button>
+        <a class="btn" id="export-sorts-btn" href="/api/export/sorts.csv" download="smartbin_sorts.csv">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
           <span>Export Sorts CSV</span>
         </a>
-        <a class="btn btn-secondary" href="/api/export/fill_levels.csv" download="smartbin_fill_levels.csv">
+        <a class="btn btn-secondary" id="export-fill-btn" href="/api/export/fill_levels.csv" download="smartbin_fill_levels.csv">
           <svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>
           <span>Fill CSV</span>
         </a>
@@ -93,7 +119,7 @@
         <div class="section-head">
           <div>
             <h2>Bin Fill Levels</h2>
-            <p class="muted" id="fill-updated">Waiting for ultrasonic readings…</p>
+            <p class="muted" id="fill-updated">Waiting for ultrasonic readings… · Click a bin to filter log</p>
           </div>
           <span class="legend-inline">
             <span><i class="dot dot-ok"></i>Normal (&lt;70%)</span>
@@ -103,7 +129,7 @@
         </div>
 
         <div class="fill-grid">
-          <div class="fill-card" data-bin="paper">
+          <button type="button" class="fill-card" data-bin="paper" title="Click to filter Live Sort Log by Paper">
             <div class="fill-top">
               <span class="bin-title"><svg class="icon" aria-hidden="true"><use href="#i-paper"/></svg>Paper Bin</span>
               <span class="fill-badge" id="fill-status-paper">—</span>
@@ -113,9 +139,9 @@
               <span class="muted" id="count-paper">0 items</span>
             </div>
             <div class="meter"><div class="meter-bar" id="fill-bar-paper" style="width: 0%"></div></div>
-          </div>
+          </button>
 
-          <div class="fill-card" data-bin="plastic">
+          <button type="button" class="fill-card" data-bin="plastic" title="Click to filter Live Sort Log by Plastic">
             <div class="fill-top">
               <span class="bin-title"><svg class="icon" aria-hidden="true"><use href="#i-bottle"/></svg>Plastic Bin</span>
               <span class="fill-badge" id="fill-status-plastic">—</span>
@@ -125,9 +151,9 @@
               <span class="muted" id="count-plastic">0 items</span>
             </div>
             <div class="meter"><div class="meter-bar" id="fill-bar-plastic" style="width: 0%"></div></div>
-          </div>
+          </button>
 
-          <div class="fill-card" data-bin="metal">
+          <button type="button" class="fill-card" data-bin="metal" title="Click to filter Live Sort Log by Metal">
             <div class="fill-top">
               <span class="bin-title"><svg class="icon" aria-hidden="true"><use href="#i-can"/></svg>Metal Bin</span>
               <span class="fill-badge" id="fill-status-metal">—</span>
@@ -137,7 +163,7 @@
               <span class="muted" id="count-metal">0 items</span>
             </div>
             <div class="meter"><div class="meter-bar" id="fill-bar-metal" style="width: 0%"></div></div>
-          </div>
+          </button>
         </div>
       </section>
 
@@ -146,7 +172,7 @@
           <div class="section-head">
             <div>
               <h2>Category Distribution &amp; Decisions</h2>
-              <p class="muted">Share per bin and sensor-fusion decision breakdown</p>
+              <p class="muted">Share per bin · Click any decision bar to filter</p>
             </div>
           </div>
           <div class="dist-layout">
@@ -161,6 +187,29 @@
               <p class="empty">No sorting records yet.</p>
             </div>
           </div>
+
+          <details class="rules-accordion">
+            <summary>
+              <span class="rules-summary-left">
+                <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+                <span>Sensor-Fusion Decision Rules &amp; Telemetry</span>
+              </span>
+              <svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </summary>
+            <div class="rules-body">
+              <ul class="rules-list">
+                <li><strong>Metal sensor priority:</strong> If the inductive sensor triggers, the item always routes to <code>metal</code> (overrides camera).</li>
+                <li><strong>Camera plastic:</strong> No metal + vision <code>plastic</code> routes to <code>plastic</code>.</li>
+                <li><strong>Mismatch guard:</strong> No metal + vision <code>metal</code> routes safely to <code>paper</code> and flags <code>mismatch=1</code>.</li>
+                <li><strong>Default fallback:</strong> Paper, uncertain, or missing vision routes to <code>paper</code>.</li>
+              </ul>
+              <div class="telemetry-strip" id="telemetry-strip">
+                <span>Avg Vision Conf: <strong id="meta-avg-conf">—</strong></span>
+                <span>Avg Vision Latency: <strong id="meta-avg-lat">—</strong></span>
+                <span>Wrong-Gate Rate: <strong id="meta-wrong-gate">—</strong></span>
+              </div>
+            </div>
+          </details>
         </article>
 
         <article class="card">
@@ -172,7 +221,14 @@
             <div class="seg-control" role="tablist" aria-label="Trend metric">
               <button type="button" class="seg active" data-trend="response" aria-selected="true">Response (ms)</button>
               <button type="button" class="seg" data-trend="accuracy" aria-selected="false">Accuracy (%)</button>
+              <button type="button" class="seg" data-trend="fill" aria-selected="false">Fill History (%)</button>
             </div>
+          </div>
+          <div class="fill-legend" id="fill-chart-legend" hidden>
+            <span><i class="dot" style="background: var(--paper)"></i>Paper</span>
+            <span><i class="dot" style="background: var(--plastic)"></i>Plastic</span>
+            <span><i class="dot" style="background: var(--metal)"></i>Metal</span>
+            <span><i class="dot dot-danger"></i>85% Alert Line</span>
           </div>
           <div class="trend-wrap">
             <svg id="trend-chart" viewBox="0 0 560 220" preserveAspectRatio="none" aria-label="Performance trend chart"></svg>
@@ -181,11 +237,11 @@
         </article>
       </section>
 
-      <section class="card" aria-label="Live sorting log">
+      <section class="card" id="log-section" aria-label="Live sorting log">
         <div class="section-head table-head">
           <div>
             <h2>Live Sort Log</h2>
-            <p class="muted" id="table-summary">Showing recent sorting events</p>
+            <p class="muted" id="table-summary">Showing recent sorting events · Click any row to inspect details</p>
           </div>
           <div class="table-controls">
             <div class="filter-group" role="group" aria-label="Filter by bin">
@@ -195,7 +251,7 @@
               <button type="button" class="chip" data-filter="metal">Metal</button>
               <button type="button" class="chip" data-filter="mismatch">Mismatches</button>
             </div>
-            <input id="search-input" type="search" placeholder="Search reason or label…" aria-label="Search sorting log">
+            <input id="search-input" type="search" placeholder="Search reason or label… (/)" aria-label="Search sorting log">
           </div>
         </div>
 
@@ -227,5 +283,32 @@
       <span id="last-sync">Not synced yet</span>
     </footer>
   </div>
+
+  <!-- Slide-over Sort Detail Drawer -->
+  <div id="drawer-backdrop" class="drawer-backdrop" hidden></div>
+  <aside id="detail-drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title" hidden>
+    <div class="drawer-head">
+      <div>
+        <span class="kpi-label" id="drawer-kicker">Sort Event</span>
+        <h2 id="drawer-title">Sort #—</h2>
+      </div>
+      <div class="drawer-head-actions">
+        <button type="button" id="drawer-prev" class="icon-btn" title="Previous event" aria-label="Previous event">
+          <svg class="icon" aria-hidden="true"><use href="#i-prev"/></svg>
+        </button>
+        <button type="button" id="drawer-next" class="icon-btn" title="Next event" aria-label="Next event">
+          <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg>
+        </button>
+        <button type="button" id="drawer-close" class="icon-btn" title="Close (Esc)" aria-label="Close details">
+          <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>
