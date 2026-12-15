@@ -10,6 +10,8 @@ Her yapım-planı adımı gerçek donanımda denendikçe buraya işlenir.
 | 2026-12-08 | 2 | HC-SR04 #1 (metal bin) | Vcc→5V, Gnd→GND, Trig→D4, Echo→D5 | OK. Free: ~299 cm, hand at ~10 cm: 6.4–9.1 cm |
 | 2026-12-08 | 2 | HC-SR04 #2 (plastic bin) | same cables, Trig→D6, Echo→D7 | OK. Room object: 57 cm, hand: 7.0–8.3 cm |
 | 2026-12-08 | 2 | HC-SR04 #3 (paper bin) | same cables, Trig→D11, Echo→D12 | OK. Hand: 8.8–10.8 cm |
+| 2026-12-15 | 6 (code) | `smartbin.ino` | — | Fill measurement made non-blocking (one sensor per loop pass) and per-bin beep tones added. **Compiles; not yet run on the board** (board was not connected). |
+| 2026-12-13 | 3 (parts) | LM2596, DC-005 jack, 1N4007, 1000 µF, breadboard | — | Parts arrived. LM2596 is the **fixed 5 V / 3 A** module (no trimmer, reverse-input protection), so no adjustment; no multimeter, so `05_voltcheck` (A0) will confirm the 5 V rail. Screw terminals need a small flat screwdriver (not on hand yet). |
 | 2026-12-08 | 6–7 (partial) | `smartbin.ino` + backend serial class | HC-SR04 #3 on D11/D12 only, buzzer unpowered, no servos | OK. `tools/backend_link_check.py` with the backend's `ArduinoLink`: `READY`, `DOLULUK,0,0,90` every 2 s (hand at ~10 cm → 90 %), `K`→`OK,K`, `P`→`OK,P`, no false `SENSOR,METAL` with D2 floating. Protocol matches the backend. |
 
 Notes / Notlar
@@ -23,5 +25,6 @@ Notes / Notlar
 - `EMPTY_CM` / `FULL_CM` in `smartbin.ino` are still the defaults (30 / 5 cm); measure them on the real bins.
   `smartbin.ino` içindeki `EMPTY_CM` / `FULL_CM` hâlâ varsayılan (30 / 5 cm); gerçek kutularda ölçülecek.
 
-Next / Sırada: step 3 power (12 V adapter + LM2596 set to 5.0 V with a multimeter before anything is connected),
-step 4 MG996R servos on D9 / D10, step 5 LJ12A3 metal sensor via diode on D2.
+Next / Sırada: step 3 power (12 V adapter → DC jack → LM2596 IN; confirm OUT = 5 V with `05_voltcheck` before
+any servo is connected), step 4 MG996R servos on D9 / D10, step 5 LJ12A3 metal sensor via diode on D2.
+Full rail / pin table: README.md → "Breadboard wiring".

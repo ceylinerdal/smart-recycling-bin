@@ -32,8 +32,13 @@ const int GATE_OPEN_DEG = 90;         // 03_servo: angle where the item slides t
 const unsigned long GATE_OPEN_MS = 1500;      // how long a gate stays open
 const unsigned long BEEP_MS = 100;
 const unsigned long FILL_PERIOD_MS = 2000;    // DOLULUK interval
+const unsigned long FILL_GAP_MS = 60;         // between two sensors, lets the echo die out
 const unsigned long METAL_COOLDOWN_MS = 1500; // one item = one SENSOR,METAL
-const unsigned int BEEP_HZ = 2000;            // MH-FMD is a passive buzzer: needs a square wave
+// MH-FMD is a passive buzzer, so each bin gets its own tone (tells the demo audience which
+// gate opened without looking): metal high, plastic middle, paper low.
+const unsigned int BEEP_HZ_METAL = 2500;
+const unsigned int BEEP_HZ_PLASTIC = 1800;
+const unsigned int BEEP_HZ_PAPER = 1200;
 
 // Fill calibration in cm from the sensor (02_ultrasonic): distance to the empty bin
 // floor = 0 %, distance at which the bin counts as full = 100 %. One value per bin.
@@ -46,21 +51,19 @@ Servo* openGate = nullptr;          // gate currently open, or nullptr
 unsigned long gateCloseAt = 0;
 unsigned long beepOffAt = 0;
 unsigned long nextFillAt = 0;
+uint8_t fillIndex = 0;              // next sensor to measure, 0..2; 3 = all done, line sent
+int fillPct[3] = {0, 0, 0};
 unsigned long metalIgnoreUntil = 0;
 volatile bool metalSeen = false;    // set by the D2 interrupt, cleared by pollMetal()
 char pendingCmd = 0;                // command received while a gate was busy
 
-void buzzer(bool on) {
-  if (on) {
-    tone(BUZZER_PIN, BEEP_HZ);  // Timer2; Servo uses Timer1, so no conflict
-  } else {
-    noTone(BUZZER_PIN);
-    digitalWrite(BUZZER_PIN, HIGH);  // transistor off, no DC through the coil
-  }
+void buzzerOff() {
+  noTone(BUZZER_PIN);
+  digitalWrite(BUZZER_PIN, HIGH);  // transistor off, no DC through the coil
 }
 
-void beep() {
-  buzzer(true);
+void beep(unsigned int hz) {
+  tone(BUZZER_PIN, hz);  // Timer2; Servo uses Timer1, so no conflict
   beepOffAt = millis() + BEEP_MS;
 }
 
@@ -94,24 +97,34 @@ int fillPercent(uint8_t i) {
   return (int)(pct + 0.5f);
 }
 
-void sendFill() {
+// One sensor per call (<= 30 ms in pulseIn), FILL_GAP_MS apart, then the line. Keeps
+// loop() responsive: a gate command never waits for a whole 3-sensor sweep.
+void pollFill(unsigned long now) {
+  if ((long)(now - nextFillAt) < 0) return;
+  if (fillIndex < 3) {
+    fillPct[fillIndex] = fillPercent(fillIndex);
+    fillIndex++;
+    nextFillAt = now + FILL_GAP_MS;
+    return;
+  }
   Serial.print(F("DOLULUK"));
   for (uint8_t i = 0; i < 3; i++) {
     Serial.print(',');
-    Serial.print(fillPercent(i));
-    delay(60);  // let the echo die out between sensors
+    Serial.print(fillPct[i]);
   }
   Serial.println();
+  fillIndex = 0;
+  nextFillAt = now + FILL_PERIOD_MS - 3 * FILL_GAP_MS;
 }
 
 // Returns true when the command was executed, false when it must wait for the gate.
 bool runCommand(char c) {
   if (c == 'M' || c == 'P') {
     if (gateBusy()) return false;
-    beep();
+    beep(c == 'M' ? BEEP_HZ_METAL : BEEP_HZ_PLASTIC);
     openGateNow(c == 'M' ? metalServo : plasticServo);
   } else if (c == 'K') {
-    beep();
+    beep(BEEP_HZ_PAPER);
   } else {
     return true;  // unknown: drop it
   }
@@ -129,7 +142,7 @@ void pollSerial() {
 }
 
 // Falling edge on D2 = metal arrived. An interrupt so the edge is not lost while
-// sendFill() blocks in pulseIn()/delay() (up to ~270 ms every FILL_PERIOD_MS).
+// pulseIn() blocks (up to 30 ms per sensor).
 void onMetalEdge() {
   metalSeen = true;
 }
@@ -145,7 +158,7 @@ void pollMetal() {
   if (gateBusy()) {
     pendingCmd = 'M';
   } else {
-    beep();
+    beep(BEEP_HZ_METAL);
     openGateNow(metalServo);
   }
 }
@@ -154,7 +167,7 @@ void setup() {
   Serial.begin(9600);
   pinMode(METAL_PIN, INPUT_PULLUP);
   pinMode(BUZZER_PIN, OUTPUT);
-  buzzer(false);
+  buzzerOff();
   for (uint8_t i = 0; i < 3; i++) {
     pinMode(TRIG_PIN[i], OUTPUT);
     pinMode(ECHO_PIN[i], INPUT);
@@ -173,7 +186,7 @@ void loop() {
   unsigned long now = millis();
 
   if (beepOffAt && (long)(now - beepOffAt) >= 0) {
-    buzzer(false);
+    buzzerOff();
     beepOffAt = 0;
   }
   if (openGate && (long)(now - gateCloseAt) >= 0) {
@@ -188,9 +201,5 @@ void loop() {
 
   pollMetal();
   pollSerial();
-
-  if ((long)(now - nextFillAt) >= 0) {
-    nextFillAt = now + FILL_PERIOD_MS;
-    sendFill();
-  }
+  pollFill(now);
 }
