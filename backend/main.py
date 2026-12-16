@@ -4,17 +4,27 @@ import argparse
 import importlib
 import logging
 import queue
+import subprocess
+import sys
 import threading
 import time
+import webbrowser
 from pathlib import Path
 
 from backend.arduino_link import ArduinoInterface, ArduinoLink
-from backend.config import DEFAULT_DB_PATH, BackendConfig
+from backend.config import BACKEND_DIR, DEFAULT_DB_PATH, BackendConfig
 from backend.decision import decide
 from backend.fake_arduino import FakeArduino
 from backend.storage import Storage
+from backend.vision_tcp import DEFAULT_TCP_PORT, VisionTcpServer
 
 LABEL_SHORTCUTS = {"p": "paper", "l": "plastic", "m": "metal"}
+REPO_DIR = BACKEND_DIR.parent
+# The team's display servers; both only read the backend database.
+UI_SERVERS = (
+    (REPO_DIR / "ui" / "server.py", "http://127.0.0.1:8765/live"),
+    (REPO_DIR / "dashboard" / "server.py", "http://127.0.0.1:8766/dashboard"),
+)
 
 
 def configure_logging(log_path: Path) -> logging.Logger:
@@ -207,7 +217,48 @@ def build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument("--db", type=Path, default=DEFAULT_DB_PATH)
     parser.add_argument("--test-mode", action="store_true")
     parser.add_argument("--export-csv", type=Path, default=None)
+    parser.add_argument(
+        "--tcp",
+        type=int,
+        nargs="?",
+        const=DEFAULT_TCP_PORT,
+        default=None,
+        metavar="PORT",
+        help="get vision results over TCP (vision runs `smartbin run --tcp`); default port 5055",
+    )
+    parser.add_argument(
+        "--with-ui",
+        action="store_true",
+        help="also start the live UI (ui/server.py) and the dashboard (dashboard/server.py)",
+    )
     return parser
+
+
+def start_ui_servers(db_path: Path, logger: logging.Logger) -> list[subprocess.Popen]:
+    procs = []
+    for script, url in UI_SERVERS:
+        if not script.exists():
+            logger.warning("%s not found, not started", script)
+            continue
+        procs.append(subprocess.Popen([sys.executable, str(script), "--db", str(db_path)]))
+        logger.info("Started %s -> %s", script.relative_to(REPO_DIR), url)
+    time.sleep(1.0)  # let them bind their ports before the browser asks
+    for proc, (_, url) in zip(procs, UI_SERVERS):
+        if proc.poll() is None:
+            webbrowser.open(url)
+        else:
+            logger.error("%s stopped at once (port in use?)", url)
+    return procs
+
+
+def stop_ui_servers(procs: list[subprocess.Popen]) -> None:
+    for proc in procs:
+        proc.terminate()
+    for proc in procs:
+        try:
+            proc.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            proc.kill()
 
 
 def main() -> None:
@@ -251,22 +302,46 @@ def main() -> None:
     )
     controller_holder["c"] = controller
 
-    importlib.import_module("computer_vision.classifier")
-    smartbin_vision = importlib.import_module("smartbin_vision")
+    tcp_server = None
+    if args.tcp is not None:
+        try:
+            tcp_server = VisionTcpServer(
+                "127.0.0.1", args.tcp, controller.handle_vision_result, logger
+            )
+        except OSError as exc:
+            logger.error("Cannot listen on 127.0.0.1:%d: %s", args.tcp, exc)
+            storage.close()
+            raise SystemExit(1)
+    else:
+        importlib.import_module("computer_vision.classifier")
+        smartbin_vision = importlib.import_module("smartbin_vision")
 
+    ui_procs = start_ui_servers(config.db_path, logger) if args.with_ui else []
     arduino.start()
     try:
-        kwargs = {"sink": smartbin_vision.CallbackSink(controller.handle_vision_result)}
-        if args.folder:
-            folder_cam_cls = getattr(smartbin_vision, "FolderCamera", None)
-            if folder_cam_cls is None:
-                folder_cam_cls = importlib.import_module("smartbin_vision.camera").FolderCamera
-            kwargs["source"] = folder_cam_cls(args.folder)
-        pipe = smartbin_vision.build_pipeline(**kwargs)
-        pipe.run()
+        if tcp_server is not None:
+            logger.info(
+                "Waiting for vision on 127.0.0.1:%d (in computer_vision/: "
+                "smartbin run --tcp --port %d)",
+                args.tcp,
+                args.tcp,
+            )
+            tcp_server.serve_forever()
+        else:
+            kwargs = {"sink": smartbin_vision.CallbackSink(controller.handle_vision_result)}
+            if args.folder:
+                folder_cam_cls = getattr(smartbin_vision, "FolderCamera", None)
+                if folder_cam_cls is None:
+                    folder_cam_cls = importlib.import_module("smartbin_vision.camera").FolderCamera
+                kwargs["source"] = folder_cam_cls(args.folder)
+            pipe = smartbin_vision.build_pipeline(**kwargs)
+            pipe.run()
     except KeyboardInterrupt:
         logger.info("Backend stopped by user")
     finally:
+        if tcp_server is not None:
+            tcp_server.server_close()
+        stop_ui_servers(ui_procs)
         arduino.close()
         storage.close()
 

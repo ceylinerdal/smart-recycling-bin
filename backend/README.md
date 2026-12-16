@@ -32,10 +32,12 @@ computer_vision/models/classifier.json   (already in the repo)
 Always from the repository root.
 
 ```bash
+python -m backend.main --port COM3 --with-ui    # demo: camera + Arduino + live UI + dashboard, one terminal
 python -m backend.main --port COM3              # camera + real Arduino (Windows port name)
 python -m backend.main                          # camera + fake Arduino, no hardware needed
 python -m backend.main --sensor-metal           # fake Arduino that always reports metal
 python -m backend.main --port COM3 --test-mode  # asks the true label after each sort
+python -m backend.main --port COM3 --tcp        # vision runs on its own (see "Vision over TCP")
 python -m backend.main --export-csv backend/data/sorts.csv   # export sorts, print metrics, exit
 python -m pytest backend/tests -q               # tests, no hardware needed
 ```
@@ -48,6 +50,24 @@ python -m pytest backend/tests -q               # tests, no hardware needed
 | `--folder` | none | replay photos instead of the camera |
 | `--test-mode` | off | after each sort, type `p` / `l` / `m` / `x` (paper, plastic, metal, skip) |
 | `--export-csv` | none | write all sorts to a CSV file and print the metrics, then exit |
+| `--tcp [PORT]` | off (5055 when given) | take vision results over TCP instead of running the camera here |
+| `--with-ui` | off | also start `ui/server.py` (http://127.0.0.1:8765/live) and `dashboard/server.py` (http://127.0.0.1:8766/dashboard) on the same database and open them in the browser; Ctrl+C stops all three |
+
+### Vision over TCP
+
+By default the backend runs the camera pipeline in its own process (contract option A).
+With `--tcp` it is the server of contract option B instead: it listens on `127.0.0.1:5055`
+and vision runs as a separate program, for example to keep its preview window open:
+
+```bash
+python -m backend.main --port COM3 --tcp --with-ui    # terminal 1, repository root
+cd computer_vision && smartbin run --tcp --port 5055 --show    # terminal 2
+```
+
+Each JSON line is checked (`item_id`, `label`, `confidence` must be there); a bad line is
+logged and skipped, the connection stays open. Vision does not queue results: if the
+backend is not running, the item is lost (still in `computer_vision/runtime/results.jsonl`),
+so start the backend first.
 
 Close the Arduino IDE Serial Monitor first: only one program can use the port.
 Logs go to the console and `backend/logs/backend.log`.
@@ -128,6 +148,7 @@ stay empty.
 | `main.py` | entry point, `SmartBinController` (vision result → decision → Arduino → log) |
 | `decision.py` | the sorting rule above |
 | `arduino_link.py` | serial link: reads `SENSOR,METAL` / `DOLULUK`, sends `P` / `K`, reconnects |
+| `vision_tcp.py` | `--tcp`: JSON-lines server for vision results (contract option B) |
 | `fake_arduino.py` | stand-in Arduino for running without hardware |
 | `storage.py` | SQLite tables, metrics, CSV export |
 | `config.py` | timings and paths |
