@@ -8,21 +8,23 @@ backend, report draft, handover note. Details: `docs/progress_report_vision.md`,
 Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinct items right or
 `uncertain`**, metal never a confident wrong label, < 1 s per item.
 
-## Status (12 Dec)
+## Status (17 Dec)
 | Target | State |
 |---|---|
-| Own dataset (≥ 60 photos per class, in the bin) | ❌ not started — biggest gap |
-| Own test set ≥ 90 % | ❌ cannot be measured without own data |
-| Live test ≥ 18/20 | 🟡 11/20 (10/11 safe) and 10/10 safe, but MacBook front camera with hand-held items — redo in the real bin |
-| Metal never confidently wrong | 🟡 live OK; one crumpled can → paper 0.86 in a hand-held test (backend sensor override keeps it safe) |
-| < 1 s per item | ✅ ~0.2 s from drop to message (vision side) |
-| Trigger "item taken away at start-up" fix | 🟡 in the code and team repo (237b01e), not yet tried live |
-| Team repo | ✅ up to date (vision 04e3b64); team UI `ui/` (bc90e47) reads only `item_id` + `timestamp` from `runtime/results.jsonl` — compatible, keep that file and those fields |
+| Own dataset | 🟡 v1 in git: `data/own_dataset/`, 49 phone photos of 10 items (metal 4, paper 4, plastic 2); developer: enough for now. In-bin photos once the bin exists |
+| Own test set ≥ 90 % | 🟡 live model on all 49 own photos: 45/49 (91.8 %, raw top-1; none of them in training yet); plastic has only 2 items |
+| Live test ≥ 18/20 | 🟡 11/20 (10/11 safe) and 10/10 safe, MacBook camera with hand-held items — redo in the real bin |
+| Metal never confidently wrong | 🟡 live OK; carton model: metal → plastic 2 / 1,328 test images (was 6) |
+| < 1 s per item | ✅ ~0.2 s from drop to message (vision side); 19–154 ms backend response in the full-system test |
+| Full system without the mechanism | ✅ 17 Dec: backend `--tcp --with-ui` + fake Arduino + camera: 15/15 messages, UI + dashboard live; 3 empty-view captures from hand-held use (check in the bin) |
+| Live model | ✅ carton model `-20261217-1946`, plastic threshold 0.85; `.onnx` on the team Drive |
+| ROI | ✅ `smartbin roi --auto` (find the empty-bin floor once at set-up), `docs/roi_setup.md` |
+| Team repo | ✅ up to date; backend, UI, dashboard checked compatible on 17 Dec |
 
 ## Week 1 — 8–13 Dec (developer away, little computer time)
-- [x] Model `classifier.onnx` to the team Drive (17 Dec; no README link — the team looks in Drive).
-- [ ] Collect real waste: ~20 distinct items per class (list in the handover note), clean and dry;
-      split into pile A (capture/train) and pile B (live test only).
+- [x] Model `classifier.onnx` to the team Drive (17 Dec, carton model -1946 too; no README link — the team looks in Drive).
+- [x] Real items collected and photographed (17 Dec, 10 items, `data/own_dataset/`); keep 2–3 other
+      items unphotographed for the live test (pile B).
 - [x] Talked with Abla (17 Dec): a USB webcam will be bought; once the bin body is finished it is
       mounted and the whole thing is tested together.
 - [ ] With Abla when mounting: camera height, LED position, **light, rigid** plain floor (a soft
