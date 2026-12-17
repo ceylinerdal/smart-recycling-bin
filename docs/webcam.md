@@ -38,8 +38,32 @@ anyway, so a bit too wide is fine; too narrow is not.
 
 - One fixed, diffuse light (LED strip or ring) above the chamber; no daylight from outside.
   Turn it so it does not shine straight into the lens or make hard reflections on cans.
-- Plain, light, matte floor (white / light grey board). Not mid-grey and not patterned:
-  the trigger and the item crop look for brightness differences against the empty floor.
+- Floor: **one piece of plain, matte brown (kraft) cardboard**, unprinted side up, rigid and
+  taped down at its edges (no tape in the middle, no wrinkles, not glossy). Not white, not
+  patterned, not soft (a soft cover moves when an item lands and fires the trigger).
+  Why kraft and not white (measured 17 Dec): 246 TACO test items, cut out with their true
+  outlines, placed on 8 plain floors and run through the live code (trigger item box + live
+  classifier with TTA and thresholds):
+
+  | Floor | Item found | White paper found | Confident wrong | Right bin |
+  |---|---|---|---|---|
+  | white (A4) | 94 % | **82 %** | **13 %** | 41 % |
+  | light grey | 93 % | 92 % | 11 % | 40 % |
+  | **kraft cardboard** | **96 %** | **100 %** | **7 %** | **46 %** |
+  | light beige | 95 % | 95 % | 11 % | 46 % |
+  | mid grey | 96 % | 100 % | 9 % | 43 % |
+  | black | 98 % | 100 % | 5 % | 47 % |
+  | blue | 100 % | 100 % | 7 % | 43 % |
+  | green | 99 % | 100 % | 8 % | 46 % |
+
+  White paper disappears on a white floor and the model calls more plastics wrong there.
+  Black, blue and green score as well as kraft but have practical risks (black needs strong
+  light and hides dark items; blue / green hide blue caps / green bottles); kraft has none
+  and is in every house. Compare the rows, not the absolute numbers: cut-out items are
+  harder for the model than real photos (own phone photos: 71 % right, 4 % confident
+  wrong). Transparent bottles are flattered here (the pasted bottle keeps the scene seen
+  through it); check one clear bottle and one white A4 sheet on the real floor: the yellow
+  item box must find both.
 - Train and run with the same light. If the light changes, relearn the floor (`b` in
   `capture` / `preview`) and check the ROI.
 

@@ -25,7 +25,7 @@ where a face reaches the ROI.
 ## Before the bin exists (laptop tests)
 
 Keep the default ROI or set a rough one; it does not have to be exact. On the MacBook,
-point the camera at a white sheet on the table and run `smartbin roi --auto --camera 1`
+point the camera at a piece of brown cardboard (or a sheet of paper) on the table and run `smartbin roi --auto --camera 1`
 (below) - or set it by hand with `smartbin roi X Y W H`.
 
 ## On the real bin: 3 commands, about 5 minutes
@@ -60,7 +60,7 @@ LED is moved.
 |---|---|---|
 | the view is too dark | LED off, lid open at night | switch the LED on |
 | the centre of the view is not plain floor | an item lies in the middle, or the camera does not look at the floor | empty the bin; aim the camera at the middle of the floor |
-| the plain floor covers only N % | patterned / mid-grey floor, strong shadow, item in the bin | plain light floor (`docs/webcam.md`), even light, empty bin |
+| the plain floor covers only N % | patterned / mid-grey floor, strong shadow, item in the bin | plain matte kraft-cardboard floor (`docs/webcam.md`), even light, empty bin |
 | a face is in view | someone looks into the bin | step away, run again |
 
 ## Why it is not automatic all the time

@@ -27,7 +27,7 @@ Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinc
       items unphotographed for the live test (pile B).
 - [x] Talked with Abla (17 Dec): a USB webcam will be bought; once the bin body is finished it is
       mounted and the whole thing is tested together.
-- [ ] With Abla when mounting: camera height, LED position, **light, rigid** plain floor (a soft
+- [ ] With Abla when mounting: camera height, LED position, **rigid, matte brown kraft-cardboard** floor, not white (a soft
       cover moves and fires the trigger), metal sensor **after** the camera (`docs/webcam.md`).
 - [ ] With Eren & Zeynep: USB webcam in the bill of materials (`docs/webcam.md`).
 - [ ] Ask Ceylin: deadline of the final report (presentation is on **29 Dec**).
