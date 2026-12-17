@@ -42,6 +42,11 @@ Dataset rule: when collecting photos, no hands with rings/tattoos, no faces, no
 documents with names or ID numbers (e.g. a receipt or envelope used as "paper" must have
 personal details removed or covered).
 
+Own dataset in git (`data/own_dataset/`, from 17 Dec 2026): only photos of items on a plain
+surface, no person, hand or room in view; converted to JPG, 640 px short side, all EXIF metadata
+(location, device) removed; each photo checked by eye and with YuNet. Camera test images
+(`runtime/`) and `data/raw/` stay out of git; a local git hook blocks every other image.
+
 ## 2. Licences (Law No. 5846 on Intellectual and Artistic Works)
 
 | Item | Licence | Note |

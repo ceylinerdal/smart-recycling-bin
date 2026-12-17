@@ -68,12 +68,13 @@ back to the metal sensor / default rule. Transport: `CallbackSink` (same process
   Drinking Waste (CC0 1.0, Kaggle arkadiyhacks/drinking-waste-classification, Dataset Ninja copy;
   cans → metal, PET/HDPE → plastic, glass skipped; in `data/external/drinking_waste/`),
   TACO (Zenodo v1.0 CC BY 4.0, cite arXiv:2003.06975; ODbL-tagged OpenLitterMap photos are NOT
-  used; caps / lids / cans only; in `data/external/taco/`).
+  used; caps / lids / cans, plastics, cartons (→ paper, 17 Dec); in `data/external/taco/`).
   **Do not use Ultralytics YOLO (AGPL).**
 - No hard-coded thresholds/paths — use YAML. Every module gets a pytest test; the pipeline
   must run without hardware (`FolderCamera`).
 - Train on photos taken **inside the bin with the same ROI and lighting** as at run time.
   Mac-camera practice photos go to `data/raw/macbook`, real bin photos to `data/raw/own`.
+  Checked phone photos of items (no people, EXIF removed) go to `data/own_dataset/<class>/<item>/` (in git).
 - Quality gate before handing over code: `ruff format`, `ruff check src tests classifier.py __init__.py`,
   `pyright src tests classifier.py __init__.py` (0 errors), `pytest -q`.
 

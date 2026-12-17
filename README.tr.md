@@ -148,7 +148,7 @@ yollar o anki klasörden bulunur.
 smartbin cameras
 smartbin preview --camera 1
 smartbin capture --camera 1
-smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/external/drinking_waste/DrinkingWaste data/external/taco/TACO data/raw/own
+smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/external/drinking_waste/DrinkingWaste data/external/taco/TACO data/own_dataset data/raw/own
 smartbin train --epochs 25 --out models/exp_new
 smartbin evaluate --checkpoint models/exp_new/classifier.pt --source own
 smartbin export --checkpoint models/exp_new/classifier.pt --out models/exp_new/classifier.onnx
@@ -166,8 +166,9 @@ smartbin run --camera 1 --show
   arşivini indirip `data/external/drinking_waste/raw` içine açın, sonra
   `python -I scripts/import_drinking_waste.py data/external/drinking_waste/raw --out data/external/drinking_waste/DrinkingWaste`)
   ve TACO (CC BY 4.0, ODbL etiketli fotoğraflar alınmaz; `scripts/import_taco.py`, açıklaması
-  dosyanın başında) `data/external/` içinde, kendi
-  fotoğraflarımız `data/raw/own/` içinde. `data/` tamamen git dışıdır, takım Drive'ı ile paylaşılır.
+  dosyanın başında) `data/external/` içinde (git dışı, takım Drive'ı). Kendi nesne fotoğraflarımız: `data/own_dataset/`
+  (git'te: kontrol edilmiş telefon fotoğrafları, her nesne ayrı klasörde, kişi yok, EXIF silinmiş -
+  README'sine bakın); kutu çekimleri `data/raw/own/` içinde (git dışı).
 
 ## 6. Ayarlar
 Varsayılanlar paketin içinde gelir (`src/smartbin_vision/default.yaml`).
@@ -222,7 +223,8 @@ computer_vision/         (bu repo)
 ├── tests/               pytest, donanımsız: her modül için bir test_<modül>.py
 ├── docs/                backend_contract, privacy, webcam, compute_platform,
 │                        test_plan_vision, progress_report_vision, handover
-├── data/  models/  runtime/   (içerikleri git dışı)
+├── data/own_dataset/   kendi nesne fotoğraflarımız (git'te, README'sine bakın)
+├── data/  models/  runtime/   (diğer içerikler git dışı)
 └── .github/workflows/ci.yml   Windows + macOS, Python 3.11 / 3.12 testleri
 ```
 

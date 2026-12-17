@@ -148,7 +148,7 @@ Run them **inside this folder** (`cd computer_vision` in the team repository): p
 smartbin cameras
 smartbin preview --camera 1
 smartbin capture --camera 1
-smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/external/drinking_waste/DrinkingWaste data/external/taco/TACO data/raw/own
+smartbin prepare data/external/trashnet/dataset-resized data/external/realwaste/realwaste-main/RealWaste data/external/drinking_waste/DrinkingWaste data/external/taco/TACO data/own_dataset data/raw/own
 smartbin train --epochs 25 --out models/exp_new
 smartbin evaluate --checkpoint models/exp_new/classifier.pt --source own
 smartbin export --checkpoint models/exp_new/classifier.pt --out models/exp_new/classifier.onnx
@@ -166,8 +166,9 @@ smartbin run --camera 1 --show
   Dataset Ninja archive, extract to `data/external/drinking_waste/raw`, then
   `python -I scripts/import_drinking_waste.py data/external/drinking_waste/raw --out data/external/drinking_waste/DrinkingWaste`)
   and TACO (CC BY 4.0, ODbL-tagged photos skipped; `scripts/import_taco.py`, see its docstring)
-  in `data/external/`, our own photos
-  in `data/raw/own/`. All of `data/` is git-ignored and shared through the team Drive.
+  in `data/external/` (git-ignored, team Drive). Our own item photos: `data/own_dataset/`
+  (in git: checked phone photos, one folder per item, no people, EXIF removed - see its README);
+  bin captures in `data/raw/own/` (git-ignored).
 
 ## 6. Configuration
 Defaults ship inside the package (`src/smartbin_vision/default.yaml`).
@@ -222,7 +223,8 @@ computer_vision/         (this repository)
 ├── tests/               pytest, hardware-free: one test_<module>.py per module
 ├── docs/                backend_contract, privacy, webcam, compute_platform,
 │                        test_plan_vision, progress_report_vision, handover
-├── data/  models/  runtime/   (git-ignored contents)
+├── data/own_dataset/   our own item photos (in git, see its README)
+├── data/  models/  runtime/   (other contents git-ignored)
 └── .github/workflows/ci.yml   tests on Windows + macOS, Python 3.11 / 3.12
 ```
 
