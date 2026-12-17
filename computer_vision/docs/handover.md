@@ -53,7 +53,7 @@ ask the vision owner for the Drive link.
 
 - Collect real waste items for own photos: bottle caps (plastic + metal), crushed cans,
   clear and matte plastics, crumpled paper, cardboard.
-- Agree with Abla: camera height, LED position, floor colour (plain, light, not mid-grey).
+- Agree with Abla: camera height, LED position, floor: plain matte brown kraft cardboard, rigid, taped at the edges (`docs/webcam.md` §3).
 - Read papers for the literature review (waste datasets, vision sorting bins).
 
 ## 6. Who to ask
