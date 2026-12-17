@@ -5,19 +5,19 @@
     "metal"
   ],
   "input_size": 224,
-  "version": "mobilenet_v3_large-20261202-2140",
+  "version": "mobilenet_v3_large-20261217-1946",
   "arch": "mobilenet_v3_large",
-  "val_acc": 0.9695787831513261,
+  "val_acc": 0.9472477064220184,
   "opset": 17,
+  "onnx_sha256": "28c50766bf27d070f0689ee562fda4d144fc6ebd26a51c94673db886ae1e19f2",
   "parity": {
     "n_images": 300,
     "agree": 300,
-    "max_prob_diff": 2.4437904357910156e-06,
-    "latency_ms_median": 5.027957999118371,
-    "latency_ms_p95": 5.6764458006000496,
+    "max_prob_diff": 2.1457672119140625e-06,
+    "latency_ms_median": 5.391708000388462,
+    "latency_ms_p95": 6.761020600606581,
     "providers": [
       "CPUExecutionProvider"
     ]
-  },
-  "onnx_sha256": "5ba78d5bdfe6f9bbac6a7acf19530f87a43613dbac45b3a68e8adcf95d7e891d"
+  }
 }

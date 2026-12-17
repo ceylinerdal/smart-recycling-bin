@@ -72,8 +72,11 @@ model:
   # Stricter threshold for single classes. paper: the typical mistake is calling a hand /
   # room / metal item "paper". plastic: the plastic gate opens on vision alone, and the
   # Drinking Waste model called 25/200 empty plain floors "plastic" at 0.70; the all-plastics
-  # TACO model reaches 0.873 on empty floors at most, so 0.90 keeps a safety margin (0/200).
-  class_thresholds: {paper: 0.80, plastic: 0.90}
+  # TACO model reached 0.873 on empty floors, so plastic was 0.90. The carton model (17 Dec)
+  # reaches 0.625 at most (0/200 confident at 0.85), so plastic is back to 0.85: test split
+  # plastics sorted 67 -> 79 %. vs the previous live setup (TACO model, 0.90): right 81.7 ->
+  # 85.2 %, confident wrong 18 -> 15 (metal -> plastic 6 -> 2), wrong bin 167 -> 135 items.
+  class_thresholds: {paper: 0.80, plastic: 0.85}
   # Window only (run --show, livetest): label the item on screen as soon as it is seen,
   # every N frames (0 = off). The result sent to the backend is still ONE message per
   # item, taken when it lies still (no motion blur, no double gate opening).

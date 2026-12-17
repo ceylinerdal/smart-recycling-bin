@@ -20,12 +20,14 @@ Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinc
 | Team repo | ✅ up to date (vision 04e3b64); team UI `ui/` (bc90e47) reads only `item_id` + `timestamp` from `runtime/results.jsonl` — compatible, keep that file and those fields |
 
 ## Week 1 — 8–13 Dec (developer away, little computer time)
-- [ ] Model `classifier.onnx` to the team Drive; link in the team README.
+- [x] Model `classifier.onnx` to the team Drive (17 Dec; no README link — the team looks in Drive).
 - [ ] Collect real waste: ~20 distinct items per class (list in the handover note), clean and dry;
       split into pile A (capture/train) and pile B (live test only).
-- [ ] With Abla: camera height, LED position, **light, rigid** plain floor (a soft cover moves and
-      fires the trigger), metal sensor **after** the camera.
-- [ ] With Eren & Zeynep: USB webcam in the bill of materials and ordered (`docs/webcam.md`).
+- [x] Talked with Abla (17 Dec): a USB webcam will be bought; once the bin body is finished it is
+      mounted and the whole thing is tested together.
+- [ ] With Abla when mounting: camera height, LED position, **light, rigid** plain floor (a soft
+      cover moves and fires the trigger), metal sensor **after** the camera (`docs/webcam.md`).
+- [ ] With Eren & Zeynep: USB webcam in the bill of materials (`docs/webcam.md`).
 - [ ] Ask Ceylin: deadline of the final report (presentation is on **29 Dec**).
 
 ## Week 2 — 14–20 Dec (main work)
