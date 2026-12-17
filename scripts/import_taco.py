@@ -9,8 +9,9 @@ item crops for `smartbin prepare` - mainly for bottle caps and lids, which no ot
 - Licence: the dataset is CC BY 4.0 (Zenodo record 3587843), but some photos come from
   OpenLitterMap and are tagged ODbL in annotations.json. Those photos are **skipped**, so
   only CC BY 4.0 material is used (cite: Proença & Simões, TACO, arXiv:2003.06975).
-- Classes: caps, lids, cans, and many kinds of plastic (bottles, film, bags, cups, containers,
-  straws, styrofoam, ...) - see CLASS_MAP. Glass, paper and unclear items are not taken.
+- Classes: caps, lids, cans, cartons (-> paper, drink cartons included) and many kinds of
+  plastic (bottles, film, bags, cups, containers, straws, styrofoam, ...) - see CLASS_MAP.
+  Glass, plain paper and unclear items are not taken.
 - Same square item crop as the live pipeline and the Drinking Waste import.
 - A photo whose decoded size does not match annotations.json (EXIF rotation not as
   expected) is skipped, so a box can never land on the wrong pixels.
@@ -65,6 +66,15 @@ CLASS_MAP = {
     "other plastic container": "plastic",
     "tupperware": "plastic",
     "squeezable tube": "plastic",
+    # cartons (third import, 17 Dec): the bin sorts every carton, drink cartons (Tetra Pak)
+    # included, into paper. Paper cups stay out (plastic-lined, see above).
+    "drink carton": "paper",
+    "other carton": "paper",
+    "corrugated carton": "paper",
+    "meal carton": "paper",
+    "egg carton": "paper",
+    "toilet tube": "paper",
+    "pizza box": "paper",
 }
 
 

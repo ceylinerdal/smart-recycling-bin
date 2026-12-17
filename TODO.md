@@ -57,7 +57,7 @@ Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinc
 
 ## Decided / out of scope
 - No 4th class (`other`): glass and food go to the paper bin; "future work" in the report.
-- No drink cartons in training (8 Dec); classes stay paper / plastic / metal.
+- Cartons, drink cartons included, are paper (17 Dec; TACO Carton crops → paper); paper cups stay out; classes stay paper / plastic / metal.
 - Laptop runs vision; no Raspberry Pi. Model stays MobileNetV3-Large.
 - Vision works only in `computer_vision/`; teammates' folders (backend, firmware, ui) are
   reviewed, never changed.

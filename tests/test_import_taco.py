@@ -78,3 +78,10 @@ def test_needed_photos_lists_only_used_non_odbl_photos(tmp_path):
         (data / "annotations.json").read_text().replace('"license"', '"flickr_url": "u", "license"')
     )
     assert [p.name for _, p in taco.needed_photos(data)] == ["a.jpg", "c.jpg", "d.jpg"]
+
+
+def test_cartons_go_to_paper_but_paper_cups_stay_out():
+    assert taco.CLASS_MAP["drink carton"] == "paper"
+    assert taco.CLASS_MAP["corrugated carton"] == "paper"
+    assert "paper cup" not in taco.CLASS_MAP
+    assert set(taco.CLASS_MAP.values()) == {"paper", "plastic", "metal"}
