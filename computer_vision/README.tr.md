@@ -129,6 +129,7 @@ yollar o anki klasörden bulunur.
 | `smartbin cameras` | çalışan kamera indekslerini listeler (USB webcam genelde 1) |
 | `smartbin preview` | ROI kutusu ve gizlilik durumuyla canlı görüntü; fareyle sürükleyerek (ya da `i`/`j`/`k`/`l` taşı, `+`/`-` boyut) yeni ROI ayarlanır, `s` onu `configs/local.yaml` dosyasına kaydeder, `r` geri alır; boş zemini kendisi öğrenir (`b` yeniden öğretir) ve her eşyayı otomatik işaretler (sarı ITEM kutusu), modelin canlı etiketiyle |
 | `smartbin roi X Y W H` | ROI'yi terminalden ayarlar (görüntünün oranları; `preview`'daki ızgara bu sayıları gösterir); tek başına `smartbin roi` mevcut ROI'yi yazar |
+| `smartbin roi --auto` | kutu **boşken** ve LED açıkken düz zemini bulur ve ROI olarak kaydeder (`--dry-run` sadece yazar); bkz. `docs/roi_setup.md` |
 | `smartbin capture` | veri seti (dataset) fotoğrafı toplama: `b` boş tabanı öğren, `p` paper, `l` plastic, `m` metal, `o` other, `n` sonraki eşya |
 | `smartbin prepare <klasörler>` | train/val/test listesi (manifest), tekrarlar atılır, eşyaya göre bölünür |
 | `smartbin train` | transfer learning (varsayılan MobileNetV3-Large) |
@@ -221,7 +222,7 @@ computer_vision/         (bu repo)
 ├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py,
 │                        import_drinking_waste.py, import_taco.py
 ├── tests/               pytest, donanımsız: her modül için bir test_<modül>.py
-├── docs/                backend_contract, privacy, webcam, compute_platform,
+├── docs/                backend_contract, privacy, webcam, roi_setup, compute_platform,
 │                        test_plan_vision, progress_report_vision, handover
 ├── data/own_dataset/   kendi nesne fotoğraflarımız (git'te, README'sine bakın)
 ├── data/  models/  runtime/   (diğer içerikler git dışı)

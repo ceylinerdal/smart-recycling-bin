@@ -34,7 +34,7 @@ Targets still to prove: **own test set ≥ 90 %**, **live test ≥ 18/20 distinc
 - [ ] **Smoke test as early as possible (target 15–16 Dec):** whole team, one laptop, webcam +
       backend + Arduino + UI together; drop items, gate opens, UI shows the bin. Accuracy does
       not matter yet: the goal is to see the whole chain work once.
-- [ ] Bin (or mock bin) with top-down webcam + fixed LED; `smartbin preview` → ROI on the floor
+- [ ] Bin (or mock bin) with top-down webcam + fixed LED; empty bin → `smartbin roi --auto` → check in `smartbin preview` (`docs/roi_setup.md`) → ROI on the floor
       only → `s` (or `smartbin roi X Y W H`).
 - [ ] Empty-bin check: start empty, wait 30 s, no result expected; then start with an item lying
       there, take it away → no result (live check of the 9 Dec trigger fix).

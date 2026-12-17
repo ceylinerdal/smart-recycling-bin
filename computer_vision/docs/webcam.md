@@ -52,7 +52,8 @@ smartbin doctor
 ```
 1. `smartbin cameras` with and without the webcam plugged in → its index `N`. Put it in
    `configs/local.yaml`: `camera: index: N`.
-2. `smartbin preview --camera N`: drag the ROI over the chamber floor only, `s` to save.
+2. Empty bin, LED on: `smartbin roi --auto --camera N` finds the floor and saves the ROI
+   (`docs/roi_setup.md`). Check with `smartbin preview --camera N` (or drag it by hand, `s` to save).
    `b` with the empty chamber, then put items in: the label must follow the yellow item box.
 3. Lock the automatic settings once the light is final (`configs/local.yaml`, see
    `camera:` in `src/smartbin_vision/default.yaml`), e.g. on Windows:

@@ -27,6 +27,18 @@ camera:
 # Everything outside the ROI is discarded immediately (KVKK: data minimisation).
 roi: [0.20, 0.10, 0.60, 0.80]
 
+# `smartbin roi --auto`: with the bin EMPTY and the LED on, find the plain floor and save the
+# ROI (once, at set-up). Colour distances in OpenCV Lab units (0-255).
+roi_auto:
+  frames: 15               # frames of the empty bin, median (noise / a passing shadow vanish)
+  seed_size: 0.2           # floor colour = median of this centre patch (share of the view)
+  color_tolerance: 12      # max colour difference (Lab a, b) to still count as floor
+  brightness_tolerance: 40 # max brightness difference (Lab L): light falls off to the walls
+  min_fill: 0.97           # every edge of the ROI must be at least this share floor
+  margin: 0.05             # keep this share of the ROI size away from the floor edge
+  min_area: 0.08           # refuse if the floor ROI is smaller than this share of the view
+  min_brightness: 20       # refuse if the view is darker (LED off)
+
 privacy:
   face_guard: true         # drop any frame in which a face is detected
   face_detector: yunet     # yunet (bundled CNN, default) or haar (old, many false alarms)
