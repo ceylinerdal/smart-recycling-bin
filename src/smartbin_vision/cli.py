@@ -115,15 +115,69 @@ def cmd_cameras(args) -> int:
     return 0
 
 
+def _auto_roi(args) -> int:
+    """smartbin roi --auto: find the plain floor of the EMPTY bin and save it as the ROI.
+    Frames are only looked at, never stored; a frame with a face stops the command."""
+    from .camera import OpenCVCamera
+    from .config import save_local_roi
+    from .floor_roi import find_floor_roi, median_view
+    from .io_utils import imread
+    from .privacy import FaceGuard
+
+    cfg = _cfg(args)
+    if args.image:
+        img = imread(Path(args.image))
+        if img is None:
+            print(f"cannot read {args.image}")
+            return 2
+        frames = [img]
+    else:
+        guard = FaceGuard(
+            detector=cfg.privacy.face_detector,
+            score_threshold=cfg.privacy.face_score_threshold,
+            scope="frame",
+        )
+        frames = []
+        with OpenCVCamera(cfg.camera) as cam:
+            while len(frames) < cfg.roi_auto.frames:
+                frame = cam.read()
+                if frame is None:
+                    print("no frame from the camera")
+                    return 1
+                if guard.contains_face(frame):
+                    print("a face is in view - empty the view and try again (nothing saved)")
+                    return 1
+                frames.append(frame)
+    roi, reason = find_floor_roi(median_view(frames), cfg.roi_auto)
+    print(reason)
+    if roi is None:
+        print("set it by hand: smartbin roi X Y WIDTH HEIGHT  (grid in `smartbin preview`)")
+        return 1
+    if args.dry_run:
+        print(f"roi would be {list(roi)} (not saved, --dry-run)")
+        return 0
+    path = save_local_roi(roi)
+    print(f"saved roi {list(roi)} to {path}")
+    print("check it: smartbin preview  (the ROI box must lie on the floor only)")
+    return 0
+
+
 def cmd_roi(args) -> int:
-    """Show or set the ROI without a window: smartbin roi X Y WIDTH HEIGHT (fractions)."""
+    """Show or set the ROI without a window: smartbin roi X Y WIDTH HEIGHT (fractions),
+    or find it by itself in the empty bin: smartbin roi --auto."""
     from .config import save_local_roi
     from .privacy import check_roi
 
+    if args.auto:
+        if args.values:
+            print("give either --auto or X Y WIDTH HEIGHT, not both")
+            return 2
+        return _auto_roi(args)
     if not args.values:
         cfg = _cfg(args)
         print(f"roi: {list(cfg.roi)}  (x, y, width, height as fractions of the frame)")
         print("set it:  smartbin roi X Y WIDTH HEIGHT   e.g. smartbin roi 0.30 0.55 0.40 0.35")
+        print("or let it find the floor of the EMPTY bin:  smartbin roi --auto")
         print("the grid in `smartbin preview` shows these fractions")
         return 0
     try:
@@ -395,8 +449,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--camera", type=int)
     s.set_defaults(func=cmd_preview)
 
-    s = sub.add_parser("roi", help="show the ROI, or set it: smartbin roi X Y WIDTH HEIGHT")
+    s = sub.add_parser(
+        "roi", help="show the ROI, set it (smartbin roi X Y WIDTH HEIGHT) or find it (--auto)"
+    )
     s.add_argument("values", nargs="*", type=float, metavar="N")
+    s.add_argument("--auto", action="store_true", help="find the floor of the EMPTY bin")
+    s.add_argument("--camera", type=int)
+    s.add_argument("--image", help="--auto on a photo of the empty bin instead of the camera")
+    s.add_argument("--dry-run", action="store_true", help="--auto: print, do not save")
     s.set_defaults(func=cmd_roi)
 
     s = sub.add_parser("capture")

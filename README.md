@@ -129,6 +129,7 @@ Run them **inside this folder** (`cd computer_vision` in the team repository): p
 | `smartbin cameras` | lists working camera indices (USB webcam is usually 1) |
 | `smartbin preview` | live view with the ROI box and privacy status; drag with the mouse (or `i`/`j`/`k`/`l` move, `+`/`-` size) to set a new ROI, `s` saves it to `configs/local.yaml`, `r` resets; learns the empty floor by itself (`b` re-learns) and marks each item automatically (yellow ITEM box) with the model's live label |
 | `smartbin roi X Y W H` | set the ROI from the terminal (fractions of the frame; the grid in `preview` shows them); `smartbin roi` alone prints the current one |
+| `smartbin roi --auto` | with the bin **empty** and the LED on: finds the plain floor and saves it as the ROI (`--dry-run` only prints it); see `docs/roi_setup.md` |
 | `smartbin capture` | collect dataset photos: `b` learn the empty floor, `p` paper, `l` plastic, `m` metal, `o` other, `n` next item |
 | `smartbin prepare <folders>` | train/val/test manifest, duplicates removed, split by item |
 | `smartbin train` | transfer learning (MobileNetV3-Large by default) |
@@ -221,7 +222,7 @@ computer_vision/         (this repository)
 ├── scripts/             setup_mac.sh, setup_windows.ps1, fake_backend.py,
 │                        import_drinking_waste.py, import_taco.py
 ├── tests/               pytest, hardware-free: one test_<module>.py per module
-├── docs/                backend_contract, privacy, webcam, compute_platform,
+├── docs/                backend_contract, privacy, webcam, roi_setup, compute_platform,
 │                        test_plan_vision, progress_report_vision, handover
 ├── data/own_dataset/   our own item photos (in git, see its README)
 ├── data/  models/  runtime/   (other contents git-ignored)

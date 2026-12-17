@@ -103,6 +103,20 @@ class ModelConfig:
 
 
 @dataclass(frozen=True)
+class RoiAutoConfig:
+    """`smartbin roi --auto`: find the plain floor of the empty bin (floor_roi.py)."""
+
+    frames: int = 15
+    seed_size: float = 0.2
+    color_tolerance: int = 12
+    brightness_tolerance: int = 40
+    min_fill: float = 0.97
+    margin: float = 0.05
+    min_area: float = 0.08
+    min_brightness: float = 20.0
+
+
+@dataclass(frozen=True)
 class Config:
     classes: tuple[str, ...] = ("paper", "plastic", "metal")
     camera: CameraConfig = field(default_factory=CameraConfig)
@@ -110,6 +124,7 @@ class Config:
     privacy: PrivacyConfig = field(default_factory=PrivacyConfig)
     trigger: TriggerConfig = field(default_factory=TriggerConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
+    roi_auto: RoiAutoConfig = field(default_factory=RoiAutoConfig)
     runtime_dir: Path = PROJECT_ROOT / "runtime"
     clutter_dirs: tuple[Path, ...] = ()
 
@@ -178,6 +193,7 @@ def load_config(path: Path | None = None) -> Config:
         privacy=PrivacyConfig(**raw.get("privacy", {})),
         trigger=TriggerConfig(**raw.get("trigger", {})),
         model=ModelConfig(**model),
+        roi_auto=RoiAutoConfig(**raw.get("roi_auto", {})),
         runtime_dir=runtime,
         clutter_dirs=tuple(
             p if p.is_absolute() else PROJECT_ROOT / p
