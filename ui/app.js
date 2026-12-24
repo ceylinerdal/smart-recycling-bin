@@ -23,6 +23,7 @@
   let announcedSensorRow = null;
   let lastVisionKey = "";
   let pendingSince = 0;
+  let timeoutNotified = false;
   let resultUntil = 0;
 
   function show(state, title, description, bin = "") {
@@ -96,7 +97,10 @@
   function showAnalysis() {
     const remaining = pendingSince + waitMs - Date.now();
     if (remaining <= 0) {
-      issue("Still waiting for a result", "Check the bin before adding another item. The result will appear here when it arrives.");
+      issue("Still waiting for a result",
+        "Check the bin before adding another item. The result will appear here when it arrives.",
+        !timeoutNotified);
+      timeoutNotified = true;
       return;
     }
     show("analyzing", "Analyzing item", "The camera has checked the item. The system is checking the sensor before selecting a bin.");
@@ -122,6 +126,7 @@
       vision?.item_id != null && latest.item_id === vision.item_id &&
       visionTime > decisionTime && visionTime - decisionTime <= earlyMetalMs;
     const resolvedTime = earlyMetal ? visionTime : decisionTime;
+    const answersPending = pendingSince > 0 && resolvedTime === pendingSince;
     if (reset || resolvedTime >= pendingSince) pendingSince = 0;
     const key = vision?.item_id != null ? vision.item_id + "/" + vision.timestamp : "";
     const newVision = key && key !== lastVisionKey && visionTime > pendingSince &&
@@ -129,6 +134,7 @@
     if (key) lastVisionKey = key;
     if (newVision) {
       pendingSince = visionTime;
+      timeoutNotified = false;
       resultUntil = 0;
     }
     if (pendingSince) {
@@ -145,6 +151,13 @@
       ? resolvedTime > openedAt && (!previous || decisionTime > previousTime)
       : latest && (!sameItem || latest.final_bin !== previous.final_bin);
     if (newDecision) {
+      // Ignore expired records missed during an outage. A delayed answer to
+      // the current analysis or a correction to a visible result still counts.
+      const activeCorrection = sameItem && resultUntil > now;
+      if (reconnect && !answersPending && !activeCorrection && resolvedTime <= now - resultMs) {
+        ready();
+        return;
+      }
       resultUntil = now + resultMs;
       showDecision(latest, true);
     } else if (sameItem && resultUntil > now && (reconnect || latest.reason !== previous.reason)) {

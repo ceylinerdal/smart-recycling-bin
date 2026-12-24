@@ -30,7 +30,8 @@ body[data-state="error"], body[data-state="offline"] { --lamp: #ac4d3b; }
 .app {
   --content-inset: clamp(1.5rem, 3.8vw, 4rem);
   --panel-inset: clamp(.75rem, 1.5vw, 1.5rem);
-  --art-size: clamp(13rem, 52vh, 36rem);
+  /* Leave room for the header, step labels and footer on short laptop screens. */
+  --art-size: clamp(13rem, min(52vh, calc(85vh - 14.5rem)), 36rem);
   display: grid;
   grid-template-rows: auto 1fr auto;
   gap: clamp(.875rem, 2.6vh, 1.75rem);
