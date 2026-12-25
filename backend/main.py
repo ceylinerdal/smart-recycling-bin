@@ -159,6 +159,9 @@ class SmartBinController:
                 # The item the camera just saw slid past the sensor after we stopped
                 # waiting. The metal gate opened on its own: fix that row, add none.
                 self._last_non_metal_sort = None
+                # This signal is used up: without this, a next item within the early
+                # grace window would be counted as metal too.
+                self.arduino.discard_metal()
                 self.storage.mark_late_metal(last[0])
                 self.logger.warning(
                     "late metal signal: sort_id=%d moved to metal bin "

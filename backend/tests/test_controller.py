@@ -98,6 +98,21 @@ def test_late_metal_updates_the_item_instead_of_adding_one(tmp_path: Path) -> No
     assert rows[0]["metal_detected"] == 1
 
 
+def test_late_metal_signal_is_not_counted_again_for_the_next_item(tmp_path: Path) -> None:
+    controller, storage, link = make(tmp_path)
+    controller.handle_vision_result(FakeResult(item_id=1, label="paper"))
+    link.parse_line("SENSOR,METAL")  # late: corrects item 1
+    time.sleep(0.12)  # a plastic item arrives inside the 0.3 s early grace
+    controller.handle_vision_result(FakeResult(item_id=2, label="plastic"))
+
+    rows = sorts(storage)
+    assert [(r["item_id"], r["final_bin"], r["reason"]) for r in rows] == [
+        (1, "metal", "sensor_metal_late"),
+        (2, "plastic", "vision_plastic"),
+    ]
+    assert link.sent == ["K", "P"]
+
+
 def test_test_mode_label_prompt_does_not_block_the_serial_thread(tmp_path, monkeypatch) -> None:
     answer = threading.Event()
 

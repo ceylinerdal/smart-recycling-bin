@@ -13,6 +13,7 @@ import serial
 class ArduinoInterface(Protocol):
     def start(self) -> None: ...
     def wait_for_metal(self, timeout: float, grace: float = 0.3) -> bool: ...
+    def discard_metal(self) -> None: ...
     def send_command(self, cmd: str | None) -> None: ...
     def get_fill_levels(self, last_bin: str | None = None) -> tuple[int, int, int]: ...
     def close(self) -> None: ...
@@ -143,6 +144,12 @@ class ArduinoLink:
         self._metal_event.clear()
         self._last_metal_ts = float("-inf")  # one signal = one item
         return detected
+
+    def discard_metal(self) -> None:
+        """The last SENSOR,METAL was already given to an item (e.g. a late signal that
+        corrected the previous sort): the next wait_for_metal must not count it again."""
+        self._metal_event.clear()
+        self._last_metal_ts = float("-inf")
 
     def send_command(self, cmd: str | None) -> None:
         if cmd is None:
