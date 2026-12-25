@@ -222,8 +222,10 @@ class Storage:
             "within_2s_rate": (sum(t <= 2000 for t in times) / len(times)) if times else None,
             "total_sorts": total,
             "labeled_sorts": len(labeled),
-            "accuracy": (correct / len(labeled)) if labeled else 0.0,
-            "wrong_gate_rate": (wrong_gate / len(labeled)) if labeled else 0.0,
+            # None, not 0.0, when nothing was labeled: no test run is not 0 % accuracy
+            # (same as dashboard/server.py).
+            "accuracy": (correct / len(labeled)) if labeled else None,
+            "wrong_gate_rate": (wrong_gate / len(labeled)) if labeled else None,
             "vision_metal_without_sensor": mismatches,
             "sensor_metal_override": sensor_only,
             "sensor_and_vision_metal_agree": vision_and_sensor,

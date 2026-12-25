@@ -146,6 +146,9 @@ def test_response_time_is_logged(tmp_path: Path) -> None:
     metrics = storage.compute_metrics()
     assert metrics["response_ms_median"] == response_ms
     assert metrics["within_2s_rate"] == 1.0
+    # nothing was labeled in --test-mode: no accuracy, rather than 0 %
+    assert metrics["accuracy"] is None
+    assert metrics["wrong_gate_rate"] is None
 
 
 def test_metal_just_before_the_result_is_one_row_not_two(tmp_path: Path) -> None:
