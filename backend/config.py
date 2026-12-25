@@ -19,7 +19,10 @@ class BackendConfig:
     sensor_wait_seconds: float = 1.0
     reconnect_delay_seconds: float = 2.0
     fill_median_window: int = 3
-    sensor_metal_cooldown_seconds: float = 2.0
+    # Must stay below the firmware's METAL_COOLDOWN_MS (1.5 s, firmware/smartbin/smartbin.ino):
+    # the firmware already sends one SENSOR,METAL per item, so a longer cooldown here
+    # would drop a second metal item that the firmware reported and sorted.
+    sensor_metal_cooldown_seconds: float = 1.0
     # A SENSOR,METAL this soon after the backend stopped waiting still belongs
     # to that item (it slid slowly); it updates the item instead of adding one.
     late_metal_window_seconds: float = 2.0

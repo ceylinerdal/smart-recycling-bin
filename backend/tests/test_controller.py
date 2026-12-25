@@ -61,6 +61,22 @@ def test_old_metal_signal_does_not_send_next_item_to_metal(tmp_path: Path) -> No
     assert link.sent == ["P"]
 
 
+def test_two_metal_items_further_apart_than_the_firmware_cooldown_are_two_rows(
+    tmp_path: Path,
+) -> None:
+    # The firmware sends at most one SENSOR,METAL per 1.5 s (METAL_COOLDOWN_MS); every
+    # signal it does send is a real item, so the backend must log both.
+    controller, storage, link = make(tmp_path)
+    link.parse_line("SENSOR,METAL")
+    controller._last_metal_log_ts -= 1.6  # the first can passed the sensor 1.6 s ago
+    link.parse_line("SENSOR,METAL")
+
+    assert [r["reason"] for r in sorts(storage)] == [
+        "sensor_metal_no_vision",
+        "sensor_metal_no_vision",
+    ]
+
+
 def test_metal_just_before_the_result_still_counts(tmp_path: Path) -> None:
     controller, storage, link = make(tmp_path)
     controller._vision_active.set()  # sensor fires while the result is on its way
