@@ -118,6 +118,25 @@ ASSETS = Path(__file__).with_name("assets")
 YUNET_MODEL = ASSETS / "face_detection_yunet_2023mar.onnx"
 
 
+def _load_yunet(path: Path, input_size: tuple[int, int], score_threshold: float):
+    """YuNet from memory: on Windows OpenCV cannot open a path with non-ASCII characters
+    (e.g. a Turkish user name), so Python reads the file."""
+    model = np.frombuffer(path.read_bytes(), dtype=np.uint8)
+    config = np.empty(0, dtype=np.uint8)  # ONNX needs no separate config
+    return cv2.FaceDetectorYN.create("onnx", model, config, input_size, score_threshold)
+
+
+def _load_haar(path: Path) -> cv2.CascadeClassifier:
+    """Haar cascade from memory, for the same reason. Empty classifier if it cannot be read."""
+    cascade = cv2.CascadeClassifier()
+    if path.exists():
+        xml = path.read_text(encoding="utf-8")
+        storage = cv2.FileStorage(xml, cv2.FILE_STORAGE_READ | cv2.FILE_STORAGE_MEMORY)
+        cascade.read(storage.getFirstTopLevelNode())
+        storage.release()
+    return cascade
+
+
 def _grow(box: Box, margin: float) -> Box:
     x, y, w, h = box
     return x - w * margin, y - h * margin, w * (1 + 2 * margin), h * (1 + 2 * margin)
@@ -170,12 +189,11 @@ class FaceGuard:
         if detector == "yunet":
             if not YUNET_MODEL.exists():
                 raise RuntimeError(f"face model missing: {YUNET_MODEL}")
-            self._yunet = cv2.FaceDetectorYN.create(
-                str(YUNET_MODEL), "", (detect_width, detect_width), score_threshold
-            )
+            self._yunet = _load_yunet(YUNET_MODEL, (detect_width, detect_width), score_threshold)
         elif detector == "haar":
-            path = cv2.data.haarcascades + "haarcascade_frontalface_default.xml"  # pyright: ignore[reportAttributeAccessIssue]
-            self._haar = cv2.CascadeClassifier(path)
+            folder = Path(cv2.data.haarcascades)  # pyright: ignore[reportAttributeAccessIssue]
+            path = folder / "haarcascade_frontalface_default.xml"
+            self._haar = _load_haar(path)
             if self._haar.empty():
                 raise RuntimeError(
                     f"could not load face cascade from {path}. "

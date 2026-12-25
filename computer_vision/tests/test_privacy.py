@@ -1,8 +1,13 @@
 """KVKK: ROI crop, face guard, ROI drawing / keys."""
 
+import shutil
+from pathlib import Path
+
+import cv2
 import numpy as np
 import pytest
 
+from smartbin_vision import privacy
 from smartbin_vision.config import load_config
 from smartbin_vision.privacy import FaceGuard, crop_roi
 
@@ -21,6 +26,33 @@ def test_crop_roi_rejects_empty():
 
 @pytest.mark.parametrize("detector", ["yunet", "haar"])
 def test_face_guard_blank_frame_has_no_face(detector):
+    guard = FaceGuard(enabled=True, detector=detector)
+    assert guard.contains_face(np.zeros((720, 1280, 3), dtype=np.uint8)) is False
+
+
+@pytest.mark.parametrize("detector", ["yunet", "haar"])
+def test_face_guard_loads_from_non_ascii_path(detector, tmp_path, monkeypatch):
+    """Windows: OpenCV cannot open files under e.g. C:\\Users\\Öğrenci. Other systems can, so
+    the test also makes OpenCV refuse such paths everywhere."""
+    folder = tmp_path / "Öğrenci İş Masaüstü"
+    folder.mkdir()
+    cascades = Path(cv2.data.haarcascades)  # pyright: ignore[reportAttributeAccessIssue]
+    shutil.copy(privacy.YUNET_MODEL, folder)
+    shutil.copy(cascades / "haarcascade_frontalface_default.xml", folder)
+    monkeypatch.setattr(privacy, "YUNET_MODEL", folder / privacy.YUNET_MODEL.name)
+    monkeypatch.setattr(cv2.data, "haarcascades", f"{folder}/")  # pyright: ignore[reportAttributeAccessIssue]
+
+    def ascii_only(real):
+        def call(*args):
+            if args and isinstance(args[0], str) and not args[0].isascii():
+                raise cv2.error(f"cannot open {args[0]}")
+            return real(*args)
+
+        return call
+
+    monkeypatch.setattr(cv2, "CascadeClassifier", ascii_only(cv2.CascadeClassifier))
+    monkeypatch.setattr(cv2.FaceDetectorYN, "create", ascii_only(cv2.FaceDetectorYN.create))
+
     guard = FaceGuard(enabled=True, detector=detector)
     assert guard.contains_face(np.zeros((720, 1280, 3), dtype=np.uint8)) is False
 
