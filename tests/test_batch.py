@@ -49,3 +49,17 @@ def test_classify_reports_items_with_mistakes(tmp_path):
         {"truth": "metal", "item": "blue_can", "photos": 2, "wrong": 2, "as": "paper"},
         {"truth": "metal", "item": "i001", "photos": 2, "wrong": 1, "as": "paper"},
     ]
+
+
+def test_classify_command_uses_the_per_class_threshold(tmp_path, monkeypatch, capsys, helpers):
+    from smartbin_vision import classifier, cli
+    from smartbin_vision.io_utils import imwrite
+
+    # plastic 0.75: above the global 0.70, below plastic's own 0.85 -> uncertain, as live
+    fake = helpers.FixedClassifier([(0.15, 0.75, 0.10)])
+    monkeypatch.setattr(classifier, "OnnxClassifier", lambda *a, **k: fake)
+    imwrite(tmp_path / "photo.jpg", helpers.item())
+    config = tmp_path / "c.yaml"
+    config.write_text("model: {confidence_threshold: 0.70, class_thresholds: {plastic: 0.85}}\n")
+    assert cli.main(["--config", str(config), "classify", str(tmp_path / "photo.jpg")]) == 0
+    assert "uncertain (plastic)" in capsys.readouterr().out

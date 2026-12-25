@@ -67,6 +67,10 @@ trigger:
   removed_max_ratio: 0.5   # changed area whose colour difference to the floor around it fell
                            # below this share of what it was in the background = something
                            # that lay there was taken away (no photo, floor relearned)
+  light_max_gain: 1.5      # whole view brighter / darker by up to this factor, the same in every
+                           # colour channel and nothing else changed = the light or the camera
+                           # exposure, not an item (no photo, floor relearned). 1.0 = off
+  light_channel_tolerance: 0.10  # max difference between the channels' factors to be "light"
 
 model:
   path: models/classifier.onnx
