@@ -29,6 +29,7 @@
   function show(state, title, description, bin = "") {
     clearTimeout(screenTimer);
     currentState = state;
+    if (!bin) delete document.body.dataset.motion;
     document.body.dataset.state = state;
     document.body.dataset.bin = bin;
     const view = states[state];
@@ -63,7 +64,19 @@
     if (notify) playFeedback("error");
   }
 
-  function showDecision(record, notify) {
+  // Only a fresh decision starts a drop. Correcting a visible item just
+  // redirects the highlight, even if its first animation is still running.
+  function animateDecision(correction) {
+    const body = document.body;
+    if (body.dataset.motion) {
+      delete body.dataset.motion;
+      // Two consecutive items can have the same bin with no analysis in between.
+      void body.offsetWidth;
+    }
+    body.dataset.motion = correction ? "correct" : "drop";
+  }
+
+  function showDecision(record, notify, correction = false) {
     if (!Object.hasOwn(bins, record.final_bin)) {
       resultUntil = Infinity;
       issue("Bin information unavailable", "Waiting for the next sorting record.", notify);
@@ -88,7 +101,10 @@
       // Adding camera data to a sensor-only row should not play a second tone.
       const alreadyAnnounced = record.reason === "sensor_metal" && announcedSensorRow &&
         record.id === announcedSensorRow.id && record.timestamp === announcedSensorRow.timestamp;
-      if (!alreadyAnnounced) playFeedback(state);
+      if (!alreadyAnnounced) {
+        animateDecision(correction);
+        playFeedback(state);
+      }
       announcedSensorRow = record.reason === "sensor_metal_no_vision" ? record : null;
     }
     screenTimer = setTimeout(ready, resultUntil - Date.now());
@@ -159,7 +175,7 @@
         return;
       }
       resultUntil = now + resultMs;
-      showDecision(latest, true);
+      showDecision(latest, true, activeCorrection);
     } else if (sameItem && resultUntil > now && (reconnect || latest.reason !== previous.reason)) {
       showDecision(latest, false);
     } else if (initial || reconnect || reset) {

@@ -53,6 +53,23 @@
           </div>
           <div class="visual">
             <svg class="bin-art" viewBox="24 0 426 426" fill="none" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <!-- The item passes behind the lid and the instrument panel. -->
+                <clipPath id="chute">
+                  <path d="M160 0H312V151H160Z M165 244H307V340H165Z"/>
+                </clipPath>
+                <clipPath id="scan-area">
+                  <rect x="186" y="33" width="100" height="82" rx="10"/>
+                </clipPath>
+                <linearGradient id="beam" x1="0" x2="0" y1="0" y2="1">
+                  <stop stop-color="#28B8CE" stop-opacity="0"/>
+                  <stop offset=".5" stop-color="#28B8CE" stop-opacity=".54"/>
+                  <stop offset="1" stop-color="#28B8CE" stop-opacity="0"/>
+                </linearGradient>
+                <pattern id="scan-grid" width="10" height="10" patternUnits="userSpaceOnUse">
+                  <circle cx="6" cy="4" r="1.1" fill="#76ABB4"/>
+                </pattern>
+              </defs>
               <circle cx="237" cy="213" r="202" stroke="#D5DFCA"/>
               <circle cx="237" cy="213" r="162" stroke="#D4DECA" stroke-dasharray="3 7"/>
               <g class="bin-body">
@@ -63,12 +80,17 @@
                 <path d="M136 151C136 143 143 136 151 136H322C330 136 337 143 337 151V176H136V151Z" fill="#315A45"/>
                 <path d="M156 141H316L305 125H167L156 141Z" fill="#58735C"/>
                 <rect x="178" y="143" width="116" height="16" rx="8" fill="#0D2D23"/>
+                <rect class="intake-light" x="181" y="146" width="110" height="10" rx="5" fill="#CCF08C"/>
                 <rect x="171" y="187" width="129" height="57" rx="10" fill="#13372B"/>
                 <rect x="182" y="198" width="77" height="5" rx="2.5" fill="#D7E8BC"/>
                 <rect x="182" y="210" width="49" height="4" rx="2" fill="#648369"/>
                 <rect x="182" y="225" width="68" height="4" rx="2" fill="#648369"/>
                 <circle cx="279" cy="215" r="9" class="bin-led" fill="#D8EEAC"/>
-                <path d="m225 275 10-17 10 17m-5-3 5 3 2-6m3 7 10 17h-20m5-3-5 3 4 5m-12-5h-20l10-17m1 6-1-6-6 1" stroke="#C8DBB0" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="cycle-mark" d="m225 275 10-17 10 17m-5-3 5 3 2-6m3 7 10 17h-20m5-3-5 3 4 5m-12-5h-20l10-17m1 6-1-6-6 1" stroke="#C8DBB0" stroke-width="3.3" stroke-linecap="round" stroke-linejoin="round"/>
+                <g class="destination">
+                  <rect class="slot-glow" x="213" y="318" width="45" height="44" rx="11" fill="#DFFF9F"/>
+                  <rect class="slot-ripple" x="215" y="320" width="41" height="40" rx="10" stroke="#E1FFAD" stroke-width="2.5"/>
+                </g>
                 <rect class="slot-plastic" x="172" y="323" width="35" height="34" rx="7" fill="#E6C06C"/>
                 <rect class="slot-paper" x="218" y="323" width="35" height="34" rx="7" fill="#9ABEAD"/>
                 <rect class="slot-metal" x="264" y="323" width="35" height="34" rx="7" fill="#B9C3C1"/>
@@ -81,24 +103,47 @@
                 <circle cx="236" cy="77" r="29" fill="#E2ECD6" stroke="#C4D5B9"/>
                 <path d="M236 62v28m-10-10 10 10 10-10" stroke="#547552" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
               </g>
-              <g class="item item-paper">
-                <path d="M213 39h34l15 15v54h-49z" fill="#DFEBE2" stroke="#759A86" stroke-width="2.5" stroke-linejoin="round"/>
-                <path d="M247 39v16h15m-39 13h28m-28 11h28m-28 11h17" stroke="#759A86" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              <g class="result-badge">
+                <circle cx="236" cy="73" r="46" fill="#FBFDF8" stroke="currentColor" stroke-opacity=".28" stroke-width="2"/>
+                <circle cx="271" cy="99" r="16" fill="currentColor" stroke="#F5F8EF" stroke-width="3"/>
+                <path class="check-mark" d="m264 99 5 5 9-11" stroke="white" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path class="notice-mark" d="M271 92v8m0 5v.5" stroke="white" stroke-width="3.8" stroke-linecap="round"/>
               </g>
-              <g class="item item-plastic">
-                <path d="M223 42h22v12l8 11v36c0 7-5 12-12 12h-14c-7 0-12-5-12-12V65l8-11V42Z" fill="#DDEAAF" stroke="#8FA574" stroke-width="2"/>
-                <rect x="222" y="37" width="24" height="9" rx="3" fill="#59734E"/>
-                <path d="M215 77h38m-38 15h38" stroke="#8FA574" stroke-width="2"/>
-                <path d="M227 61h8" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+              <g clip-path="url(#chute)">
+                <g class="item item-paper">
+                  <path d="M213 39h34l15 15v54h-49z" fill="#DFEBE2" stroke="#759A86" stroke-width="2.5" stroke-linejoin="round"/>
+                  <path d="M247 39v16h15m-39 13h28m-28 11h28m-28 11h17" stroke="#759A86" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </g>
+                <g class="item item-plastic">
+                  <path d="M223 42h22v12l8 11v36c0 7-5 12-12 12h-14c-7 0-12-5-12-12V65l8-11V42Z" fill="#DDEAAF" stroke="#8FA574" stroke-width="2"/>
+                  <rect x="222" y="37" width="24" height="9" rx="3" fill="#59734E"/>
+                  <path d="M215 77h38m-38 15h38" stroke="#8FA574" stroke-width="2"/>
+                  <path d="M227 61h8" stroke="white" stroke-width="4" stroke-linecap="round" opacity=".65"/>
+                </g>
+                <g class="item item-metal">
+                  <path d="M215 47h43v54c0 6-10 10-21.5 10S215 107 215 101z" fill="#DCE4E2" stroke="#718984" stroke-width="2.5"/>
+                  <ellipse cx="236.5" cy="47" rx="21.5" ry="8" fill="#EAF0ED" stroke="#718984" stroke-width="2.5"/>
+                  <ellipse cx="236.5" cy="47" rx="6" ry="2" fill="#718984"/>
+                  <path d="M215 98c1 11 42 11 43 0m-34-31h24m-24 11h24" stroke="#718984" stroke-width="2.5" stroke-linecap="round"/>
+                </g>
               </g>
-              <g class="item item-metal">
-                <path d="M215 47h43v54c0 6-10 10-21.5 10S215 107 215 101z" fill="#DCE4E2" stroke="#718984" stroke-width="2.5"/>
-                <ellipse cx="236.5" cy="47" rx="21.5" ry="8" fill="#EAF0ED" stroke="#718984" stroke-width="2.5"/>
-                <ellipse cx="236.5" cy="47" rx="6" ry="2" fill="#718984"/>
-                <path d="M215 98c1 11 42 11 43 0m-34-31h24m-24 11h24" stroke="#718984" stroke-width="2.5" stroke-linecap="round"/>
+              <g class="scanner">
+                <g clip-path="url(#scan-area)">
+                  <rect x="186" y="33" width="100" height="82" fill="#E0F1F1"/>
+                  <rect x="186" y="33" width="100" height="82" fill="url(#scan-grid)" opacity=".68"/>
+                  <g stroke="#2F738D" stroke-width="2.5" stroke-linejoin="round">
+                    <path d="m236 47 25 13v27l-25 14-25-14V60Z" fill="#DAF4F6"/>
+                    <path d="m236 74 25-14v27l-25 14Z" fill="#A7D6DC"/>
+                    <path d="m211 60 25 14v27l-25-14Z" fill="#BFDFE6"/>
+                  </g>
+                  <g class="scan-beam">
+                    <rect x="186" y="49" width="100" height="50" fill="url(#beam)"/>
+                    <path d="M186 74H286" stroke="white" stroke-width="6"/>
+                    <path d="M186 74H286" stroke="#008C9E" stroke-width="3"/>
+                  </g>
+                </g>
+                <path class="scan-corners" d="M185 49V38q0-6 6-6h11m68 0h11q6 0 6 6v11M185 99v11q0 6 6 6h11m68 0h11q6 0 6-6V99" stroke="#266F8D" stroke-width="3.4" stroke-linecap="round"/>
               </g>
-              <g class="scan-corners"><path d="M194 46V32h14m56 0h14v14M194 104v14h14m70-14v14h-14" stroke="#6E8F5D" stroke-width="2.5" stroke-linecap="round"/></g>
-              <path class="scan-line" d="M186 76h96" stroke="#749760" stroke-width="3" stroke-linecap="round"/>
             </svg>
             <span class="led-label"><span class="lamp" aria-hidden="true"></span><span id="led">Status LED · Connecting</span></span>
           </div>

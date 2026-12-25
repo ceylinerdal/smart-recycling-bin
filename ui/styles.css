@@ -159,19 +159,113 @@ h1 {
 body[data-state="offline"] .bin-body,
 body[data-state="connecting"] .bin-body,
 body[data-state="error"] .bin-body { transform: translateY(-50px); }
-.insert-cue, .item, .scan-line, .scan-corners { display: none; }
+.insert-cue, .item, .scanner, .result-badge, .notice-mark { display: none; }
 body[data-state="idle"] .insert-cue,
+body[data-state="analyzing"] .scanner,
+body[data-state="success"] .result-badge,
+body[data-state="notice"] .result-badge,
+body[data-state="notice"] .notice-mark { display: inline; }
 body[data-bin="plastic"] .item-plastic,
 body[data-bin="paper"] .item-paper,
-body[data-bin="metal"] .item-metal,
-body[data-state="analyzing"] .scan-corners,
-body[data-state="analyzing"] .scan-line { display: inline; }
-body[data-state="analyzing"] .scan-line { animation: scan 1.35s ease-in-out infinite alternate; }
+body[data-bin="metal"] .item-metal { display: inline; animation: var(--item-motion, none); }
+body[data-state="notice"] .check-mark { display: none; }
+.result-badge { color: var(--lamp); }
+.item, .slot-ripple, .result-badge, .scan-corners {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.item { transform: scale(.83); }
+.intake-light, .slot-glow, .slot-ripple { opacity: 0; }
+
+/* Slot centers in the SVG are 46 units apart, with paper in the middle. */
+.bin-art { --shift: 0px; --tilt: -8deg; }
+body[data-bin="plastic"] .bin-art { --shift: -46px; --tilt: 6deg; }
+body[data-bin="metal"] .bin-art { --shift: 46px; --tilt: -5deg; }
+.destination { transform: translateX(var(--shift)); }
 body[data-bin="plastic"] .slot-plastic,
 body[data-bin="paper"] .slot-paper,
 body[data-bin="metal"] .slot-metal { stroke: #f7ffce; stroke-width: 4px; }
-@keyframes scan { from { transform: translateY(-30px); } to { transform: translateY(28px); } }
-@media (prefers-reduced-motion: reduce) { body[data-state="analyzing"] .scan-line { animation: none; } }
+
+/* The static result above is also the reduced-motion view. All timings below
+   are decorative. A new decision can replace the current one immediately. */
+@media (prefers-reduced-motion: no-preference) {
+  .scanner .scan-beam { animation: scan 720ms ease-in-out infinite alternate; }
+  .scanner .scan-corners { animation: focus 720ms ease-in-out infinite alternate; }
+  .bin-led { transition: fill 200ms; }
+  .lamp, .step-number { transition: background-color 200ms, border-color 200ms, color 200ms; }
+  body[data-motion] .message { animation: reveal 320ms ease-out; }
+  body[data-state="analyzing"] .message { animation: fade-in 240ms ease-out; }
+  body[data-state="idle"] .copy { animation: reveal 260ms ease-out; }
+  body[data-state="idle"] .insert-cue { animation: reveal 270ms ease-out; }
+  body[data-motion] .steps [aria-current] .step-number { animation: settle 360ms ease-out; }
+
+  body[data-motion="drop"] { --item-motion: sort-item 1450ms linear; }
+  body[data-motion="drop"] .intake-light { animation: intake 370ms 490ms ease-in-out; }
+  body[data-motion="drop"] .cycle-mark { animation: clear-chute 590ms 700ms ease-in-out; }
+  body[data-motion="drop"] .result-badge { animation: stamp 300ms 1150ms ease-out backwards; }
+  body[data-motion="correct"] .result-badge { animation: stamp 280ms ease-out; }
+  body[data-motion="correct"] { --item-motion: fade-in 250ms ease-out; }
+
+  body[data-motion="drop"] .destination { --arrival: 1070ms; }
+  body[data-motion="correct"] .destination { --arrival: 0ms; }
+  body[data-motion] .slot-glow { animation: light 520ms var(--arrival) ease-in-out 2; }
+  body[data-motion] .slot-ripple { animation: ripple 650ms var(--arrival) ease-out; }
+}
+
+@keyframes scan {
+  from { transform: translateY(-36px); }
+  to { transform: translateY(36px); }
+}
+@keyframes focus {
+  from { transform: scale(1.07); }
+  to { transform: scale(.98); }
+}
+@keyframes reveal {
+  from { opacity: .38; transform: translateY(7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes settle {
+  0% { transform: scale(.86); }
+  55% { transform: scale(1.09); }
+  100% { transform: scale(1); }
+}
+/* Entry, fall through the lid, travel to the selected slot, then show the
+   matching material as a static result badge above the bin. */
+@keyframes sort-item {
+  0%  { opacity: 0; transform: translateY(-12px) scale(.8); }
+  11% { opacity: 1; transform: translateY(0) scale(1); }
+  23% { transform: translateY(-5px) rotate(var(--tilt)) scale(1);
+        animation-timing-function: cubic-bezier(.43,0,.76,.46); }
+  50% { transform: translateY(106px) rotate(0deg) scale(.68); }
+  58% { transform: translateY(153px) scale(.5); }
+  72% { opacity: 1; transform: translate(var(--shift), 222px) scale(.44); }
+  80% { opacity: 0; transform: translate(var(--shift), 265px) scale(.2); }
+  81% { opacity: 0; transform: translateY(0) scale(.55); }
+  94% { opacity: 1; transform: translateY(0) scale(.88); }
+  100% { opacity: 1; transform: translateY(0) scale(.83); }
+}
+@keyframes intake {
+  0%, 100% { opacity: 0; }
+  50% { opacity: .68; }
+}
+@keyframes clear-chute {
+  0%, 100% { opacity: 1; }
+  24%, 76% { opacity: .04; }
+}
+@keyframes stamp {
+  from { opacity: 0; transform: scale(.65); }
+  76% { opacity: 1; transform: scale(1.05); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes light {
+  0%, 100% { opacity: 0; }
+  38%, 55% { opacity: 1; }
+}
+@keyframes ripple {
+  from { opacity: 1; transform: scale(.96); }
+  to { opacity: 0; transform: scale(1.62); }
+}
 .led-label {
   max-width: 100%;
   padding: .35rem .75rem;
