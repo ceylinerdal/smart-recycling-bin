@@ -18,10 +18,10 @@ class FakeArduino:
     def discard_metal(self) -> None:
         return None
 
-    def send_command(self, cmd: str | None) -> None:
-        if cmd is None:
-            return
-        self.sent_commands.append(cmd)
+    def send_command(self, cmd: str | None) -> bool:
+        if cmd is not None:
+            self.sent_commands.append(cmd)
+        return True
 
     def get_fill_levels(self, last_bin: str | None = None) -> tuple[int, int, int]:
         if last_bin in self.fill:

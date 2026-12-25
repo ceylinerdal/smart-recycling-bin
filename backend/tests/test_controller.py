@@ -33,6 +33,7 @@ class LinkWithoutSerial(ArduinoLink):
     def send_command(self, cmd):
         if cmd is not None:
             self.sent.append(cmd)
+        return True
 
 
 def make(tmp_path: Path, test_mode: bool = False):
@@ -74,6 +75,22 @@ def test_two_metal_items_further_apart_than_the_firmware_cooldown_are_two_rows(
     assert [r["reason"] for r in sorts(storage)] == [
         "sensor_metal_no_vision",
         "sensor_metal_no_vision",
+    ]
+
+
+def test_plastic_without_the_arduino_is_logged_as_paper(tmp_path: Path) -> None:
+    # The real ArduinoLink with no port open: P cannot be sent, the plastic gate stays
+    # shut and the item ends in the paper bin, so the row must say paper.
+    config = BackendConfig(db_path=tmp_path / "t.db", sensor_wait_seconds=0.05)
+    storage = Storage(config.db_path)
+    link = ArduinoLink(port="MOCK")
+    controller = SmartBinController(config, storage, link, logging.getLogger("test"))
+    controller.handle_vision_result(FakeResult(item_id=1, label="plastic"))
+    controller.handle_vision_result(FakeResult(item_id=2, label="paper"))
+
+    assert [(r["final_bin"], r["reason"], r["vision_label"]) for r in sorts(storage)] == [
+        ("paper", "plastic_command_not_sent", "plastic"),
+        ("paper", "vision_paper", "paper"),
     ]
 
 

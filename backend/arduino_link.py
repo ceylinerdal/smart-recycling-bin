@@ -14,7 +14,7 @@ class ArduinoInterface(Protocol):
     def start(self) -> None: ...
     def wait_for_metal(self, timeout: float, grace: float = 0.3) -> bool: ...
     def discard_metal(self) -> None: ...
-    def send_command(self, cmd: str | None) -> None: ...
+    def send_command(self, cmd: str | None) -> bool: ...
     def get_fill_levels(self, last_bin: str | None = None) -> tuple[int, int, int]: ...
     def close(self) -> None: ...
 
@@ -151,18 +151,21 @@ class ArduinoLink:
         self._metal_event.clear()
         self._last_metal_ts = float("-inf")
 
-    def send_command(self, cmd: str | None) -> None:
+    def send_command(self, cmd: str | None) -> bool:
+        """Write one command. False if it did not reach the serial port."""
         if cmd is None:
-            return
+            return True
         with self._lock:
             if self._serial is None or not self._serial.is_open:
                 self.logger.error("Cannot send command '%s': Arduino disconnected", cmd)
-                return
+                return False
             try:
                 self._serial.write(f"{cmd}\n".encode("utf-8"))
                 self._serial.flush()
             except (serial.SerialException, OSError) as exc:
                 self.logger.error("Serial write error for '%s': %s", cmd, exc)
+                return False
+        return True
 
     def get_fill_levels(self, last_bin: str | None = None) -> tuple[int, int, int]:
         return self._fill_levels

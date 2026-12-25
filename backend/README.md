@@ -85,6 +85,10 @@ Agreed with vision in `computer_vision/docs/backend_contract.md` §3:
 | no metal | `metal` | paper, logged as a mismatch | `K` |
 | no metal | `paper` / `uncertain` | paper | `K` |
 
+If `P` cannot be sent (Arduino disconnected), the plastic gate stays shut and the item
+slides on into the paper bin: the row is logged as `paper` with
+`reason = plastic_command_not_sent`, and the camera's label is kept in `vision_label`.
+
 ### Timing (tune on the real ramp)
 
 In `backend/config.py`:

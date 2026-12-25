@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import importlib
 import logging
 import queue
@@ -88,7 +89,16 @@ class SmartBinController:
             self.config.sensor_wait_seconds, grace=self.config.early_metal_window_seconds
         )
         decision = decide(vision_label=result.label, metal_detected=metal_detected)
-        self.arduino.send_command(decision.arduino_command)
+        if not self.arduino.send_command(decision.arduino_command) and decision.final_bin == "plastic":
+            # The plastic gate never opened, so the item slid on into the paper bin.
+            # (A lost K changes nothing: paper is where the ramp ends anyway.)
+            decision = dataclasses.replace(
+                decision, final_bin="paper", reason="plastic_command_not_sent"
+            )
+            self.logger.warning(
+                "item=%s: P not sent (Arduino disconnected), logged as paper bin",
+                result.item_id,
+            )
         # vision's own time (item seen -> label) + the backend's (label -> command sent)
         response_ms = (result.latency_ms or 0.0) + (time.monotonic() - start) * 1000.0
         m_pct, p_pct, k_pct = self.arduino.get_fill_levels(last_bin=decision.final_bin)
