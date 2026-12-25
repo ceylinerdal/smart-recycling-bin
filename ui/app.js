@@ -88,6 +88,9 @@
     if (record.reason === "vision_metal_without_sensor") {
       state = "notice";
       message = "The camera suggested metal. Without sensor confirmation, the system selected the paper bin.";
+    } else if (record.reason === "plastic_command_not_sent") {
+      state = "notice";
+      message = "The plastic gate command could not be sent. The default path leads to the paper bin.";
     } else if (record.reason === "sensor_metal_late") {
       message = "The sensor detected metal after the initial decision.";
     } else if (typeof record.reason === "string" && record.reason.startsWith("default_")) {
