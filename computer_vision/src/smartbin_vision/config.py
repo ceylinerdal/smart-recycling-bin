@@ -84,6 +84,8 @@ class TriggerConfig:
     early_max_motion: float = 0.02
     swap_hold_frames: int = 90
     removed_max_ratio: float = 0.5
+    light_max_gain: float = 1.5
+    light_channel_tolerance: float = 0.10
 
 
 @dataclass(frozen=True)

@@ -90,6 +90,26 @@ def test_tcp_sink_delivers_one_json_line_per_result():
     assert all(fake_backend.validate(m) == [] for m in msgs)
 
 
+def test_tcp_sink_loses_nothing_when_the_backend_restarts():
+    def backend_run(server, received, n):
+        conn, _ = server.accept()
+        with conn, conn.makefile("r", encoding="utf-8") as lines:
+            received.extend(json.loads(next(lines))["item_id"] for _ in range(n))
+
+    server = socket.create_server(("127.0.0.1", 0))
+    sink = TcpJsonSink("127.0.0.1", server.getsockname()[1])
+    received: list[int] = []
+    for ids in ([1], [2, 3]):  # the first connection is closed after item 1
+        t = threading.Thread(target=backend_run, args=(server, received, len(ids)), daemon=True)
+        t.start()
+        for i in ids:
+            sink.send(_result(item_id=i))
+        t.join(timeout=5)
+    sink.close()
+    server.close()
+    assert received == [1, 2, 3]
+
+
 def test_result_json_has_no_image():
     r = ClassificationResult(
         item_id=1,

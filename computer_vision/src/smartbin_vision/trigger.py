@@ -49,6 +49,10 @@ It is not fixed afterwards:
   but did not before. That is "taken away", not an item: the bare view becomes the
   background and nothing fires (live 9 Dec: empty floor had been sent as "paper 0.98").
   Colours are compared, not texture, so a plain sheet on a wrinkled floor is still an item.
+- if the whole view became brighter or darker by one common factor (LED flicker, a shadow,
+  the camera's auto exposure) and nothing is left once that factor is taken out, only the
+  light changed: the view becomes the background and nothing fires. An item leaves a
+  difference that one factor cannot explain, so it is still captured.
 """
 
 from __future__ import annotations
@@ -154,6 +158,19 @@ class ItemTrigger:
         now = float(np.abs(cur[inside].mean(axis=0) - floor).max())
         before = float(np.abs(self._background[inside].mean(axis=0) - floor).max())
         return before >= self.cfg.diff_threshold and now < self.cfg.removed_max_ratio * before
+
+    def _only_light_changed(self, cur: np.ndarray) -> bool:
+        """True if the view is the empty background times one brightness factor."""
+        if self._background is None:
+            return False
+        bg = self._background.astype(np.float32)
+        gains = np.median((cur.astype(np.float32) + 1) / (bg + 1), axis=(0, 1))
+        low, high = float(gains.min()), float(gains.max())
+        limit = self.cfg.light_max_gain
+        if low < 1 / limit or high > limit or high - low > self.cfg.light_channel_tolerance:
+            return False
+        expected = np.clip(bg * gains, 0, 255).astype(np.uint8)
+        return self._changed_ratio(cur, expected) < self.cfg.min_changed_ratio
 
     def _may_fire(self, cur: np.ndarray) -> bool:
         """Called when the view is stable enough to capture. False (wait) while an arm is in
@@ -271,11 +288,21 @@ class ItemTrigger:
 
         elif self.state == State.MOVING:
             if present and motion < self.cfg.early_max_motion:
-                self.early_ok = not self._touches_edge(cur) and not self._taken_away(cur)
+                self.early_ok = not (
+                    self._touches_edge(cur)
+                    or self._taken_away(cur)
+                    or self._only_light_changed(cur)
+                )
             if not present:
                 self.state = State.EMPTY  # something passed through without stopping
             elif still:
                 self._stable_count += 1
+                if self._stable_count >= self.cfg.stable_frames and self._only_light_changed(cur):
+                    log.info("only the light changed - floor relearned")
+                    self._use_background(cur)
+                    self._old_empty = None
+                    self._prev = cur
+                    return False
                 if self._stable_count >= self.cfg.stable_frames and self._may_fire(cur):
                     if self._taken_away(cur):
                         log.info("something that lay there was taken away - floor relearned")

@@ -204,3 +204,35 @@ def test_trigger_plain_item_on_textured_floor_is_still_an_item(trigger_cfg):
     t = ItemTrigger(trigger_cfg)
     t.set_background(floor)
     assert sum(t.update(f) for f in [floor] * 3 + [sheet] * 8) == 1
+
+
+def _kraft(gain=1.0):
+    """Matte brown floor with a light fall-off to one side (BGR)."""
+    ramp = np.linspace(1.0, 0.85, 640)[None, :, None]
+    floor = np.array([110, 150, 185], np.float32) * ramp * np.ones((480, 1, 1))
+    return np.clip(floor * gain, 0, 255).astype(np.uint8)
+
+
+def test_trigger_light_change_on_the_empty_floor_is_not_an_item(trigger_cfg):
+    for gain in (0.7, 0.85, 1.15, 1.3):
+        t = ItemTrigger(trigger_cfg)
+        t.set_background(_kraft())
+        assert not any(t.update(_kraft(gain)) for _ in range(80)), gain
+        item = _kraft(gain)
+        item[200:320, 300:420] = (30, 200, 220)
+        assert sum(t.update(item) for _ in range(8)) == 1, gain  # next item still caught
+
+
+def test_trigger_item_that_changes_the_exposure_is_still_an_item(trigger_cfg):
+    t = ItemTrigger(trigger_cfg)
+    t.set_background(_kraft())
+    item = _kraft(0.8)  # a bright item makes the camera darken the whole view
+    item[200:320, 300:420] = (240, 240, 240)
+    assert sum(t.update(item) for _ in range(80)) == 1
+
+
+def test_trigger_white_sheet_covering_the_brown_floor_is_still_an_item(trigger_cfg):
+    t = ItemTrigger(trigger_cfg)
+    t.set_background(_kraft())
+    sheet = np.full((480, 640, 3), 235, np.uint8)
+    assert sum(t.update(sheet) for _ in range(80)) == 1

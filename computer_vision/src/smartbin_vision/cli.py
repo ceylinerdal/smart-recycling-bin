@@ -266,9 +266,10 @@ def cmd_classify(args) -> int:
     if not rows:
         print("no images found")
         return 1
-    thr = cfg.model.confidence_threshold
     for r in rows:
         conf = r["probs"][r["label"]]
+        # same rule as the live pipeline: per-class threshold, else the global one
+        thr = cfg.model.class_thresholds.get(r["label"], cfg.model.confidence_threshold)
         shown = r["label"] if conf >= thr else f"uncertain ({r['label']})"
         mark = "" if r["truth"] is None else ("  OK" if r["label"] == r["truth"] else "  WRONG")
         probs = " ".join(f"{k} {v:.2f}" for k, v in r["probs"].items())

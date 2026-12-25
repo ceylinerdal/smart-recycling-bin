@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import logging
+import select
 import socket
 from collections.abc import Callable
 from typing import Protocol
@@ -42,7 +43,21 @@ class TcpJsonSink:
         self.timeout = timeout
         self._sock: socket.socket | None = None
 
+    def _peer_closed(self) -> bool:
+        """True if the backend closed the connection (stopped or restarted). The first send on
+        such a socket still succeeds, so without this check that result is lost silently."""
+        if self._sock is None:
+            return False
+        try:
+            readable, _, _ = select.select([self._sock], [], [], 0)
+            return bool(readable) and self._sock.recv(1, socket.MSG_PEEK) == b""
+        except OSError:
+            return True
+
     def _connect(self) -> socket.socket:
+        if self._peer_closed():
+            log.info("backend closed the connection - reconnecting")
+            self.close()
         if self._sock is None:
             self._sock = socket.create_connection(self.addr, timeout=self.timeout)
         return self._sock
